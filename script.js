@@ -1,15 +1,11 @@
+
 /* =====================================================
    BIDYUT CALCULATOR
-   1,000 numbered entries | Multilingual spoken results
-   Created by Bidyut Kalita
+   1,000 numbered entries | Correct live review
+   Created for BIDYUTSCREATIONS
    ===================================================== */
 
-"use strict";
-
-const $ = id => document.getElementById(id);
-
-const MAX_STEPS = 1000;
-const MAX_HISTORY = 100;
+const $ = (id) => document.getElementById(id);
 
 const display = $("mainDisplay");
 const expressionDisplay = $("expressionDisplay");
@@ -17,11 +13,15 @@ const displayMessage = $("displayMessage");
 const memoryIndicator = $("memoryIndicator");
 const serialDisplay = $("serialNumber");
 
+const MAX_STEPS = 1000;
+const MAX_HISTORY = 100;
+
 function readStorage(key, fallback) {
   try {
     const value = localStorage.getItem(key);
     return value === null ? fallback : JSON.parse(value);
-  } catch {
+  } catch (error) {
+    console.warn(`Could not read ${key} from storage.`, error);
     return fallback;
   }
 }
@@ -33,15 +33,15 @@ let operators = [];
 let justEvaluated = false;
 
 let memory = Number(localStorage.getItem("bidyutMemory") || 0);
-let taxRate = Number(localStorage.getItem("bidyutTaxRate") || 0);
-
 if (!Number.isFinite(memory)) memory = 0;
+
+let taxRate = Number(localStorage.getItem("bidyutTaxRate") || 0);
 if (!Number.isFinite(taxRate) || taxRate < 0) taxRate = 0;
 
 let reviewRecords = readStorage("bidyutReviewRecords", []);
-let history = readStorage("bidyutHistory", []);
-
 if (!Array.isArray(reviewRecords)) reviewRecords = [];
+
+let history = readStorage("bidyutHistory", []);
 if (!Array.isArray(history)) history = [];
 
 let reviewIndex = 0;
@@ -50,7 +50,6 @@ let reviewingDraft = false;
 let draftIncludesEntry = false;
 let draftEntrySnapshot = "0";
 let draftEntryReadySnapshot = true;
-
 let lastOperator = null;
 let lastOperand = null;
 let autoReviewTimer = null;
@@ -58,14 +57,10 @@ let autoReviewTimer = null;
 let calculatorSound =
   (localStorage.getItem("bidyutSound") ?? "on") === "on";
 
-let voiceEnabled =
-  (localStorage.getItem("bidyutVoice") ?? "on") === "on";
-
 let audioContext = null;
 
-/* =====================================================
-   DISPLAY
-   ===================================================== */
+
+/* ---------------- DISPLAY ---------------- */
 
 function formatNumber(value) {
   const number = Number(value);
@@ -89,6 +84,8 @@ function updateSerialNumber(number) {
     String(safeNumber).padStart(4, "0");
 }
 
+// After an operator, show the serial of the number
+// just committed, not the serial of the next number.
 function updateActiveSerial() {
   if (entryReady) {
     updateSerialNumber(operands.length + 1);
@@ -129,9 +126,8 @@ function setEntry(value) {
   updateDisplay();
 }
 
-/* =====================================================
-   NUMBER INPUT
-   ===================================================== */
+
+/* ---------------- NUMBER INPUT ---------------- */
 
 function inputDigit(digit) {
   if (justEvaluated) {
@@ -144,6 +140,7 @@ function inputDigit(digit) {
     lastOperand = null;
   }
 
+  // Do not allow a 1,001st number.
   if (!entryReady && operands.length >= MAX_STEPS) {
     showMessage("1000 NUMBER LIMIT");
     return;
@@ -152,8 +149,12 @@ function inputDigit(digit) {
   if (!entryReady) {
     entry = digit === "." ? "0." : digit;
     entryReady = true;
+
   } else if (digit === ".") {
-    if (!entry.includes(".")) entry += ".";
+    if (!entry.includes(".")) {
+      entry += ".";
+    }
+
   } else {
     entry = entry === "0" ? digit : entry + digit;
   }
@@ -192,10 +193,15 @@ function allClear() {
   draftIncludesEntry = false;
   reviewIndex = 0;
 
-  stopAutoReview();
+  if (autoReviewTimer) {
+    clearInterval(autoReviewTimer);
+    autoReviewTimer = null;
+  }
 
   const panel = $("stepReviewPanel");
-  if (panel) panel.classList.add("hidden-panel");
+  if (panel) {
+    panel.classList.add("hidden-panel");
+  }
 
   updateSerialNumber(1);
   showMessage();
@@ -209,7 +215,9 @@ function backspace() {
     ? entry.slice(0, -1)
     : "0";
 
-  if (entry === "-") entry = "0";
+  if (entry === "-") {
+    entry = "0";
+  }
 
   updateActiveSerial();
   updateDisplay();
@@ -223,163 +231,8 @@ function changeSign() {
   updateDisplay();
 }
 
-/* =====================================================
-   MULTILINGUAL SPOKEN RESULTS
-   ===================================================== */
 
-const SPEECH_LANGUAGES = {
-  en: {
-    locale: "en-IN",
-    phrase: number => `The result is ${number}`,
-    digits: "0123456789"
-  },
-
-  hi: {
-    locale: "hi-IN",
-    phrase: number => `परिणाम ${number} है`,
-    digits: "०१२३४५६७८९"
-  },
-
-  as: {
-    locale: "as-IN",
-    phrase: number => `ফলাফল হৈছে ${number}`,
-    digits: "০১২৩৪৫৬৭৮৯"
-  }
-};
-
-function getCalculatorLanguage() {
-  const selector = $("languageSelect");
-
-  const value = selector
-    ? selector.value
-    : "en";
-
-  if (value === "hi") return "hi";
-  if (value === "as") return "as";
-
-  return "en";
-}
-
-function localizeSpokenNumber(value, language) {
-  const number = formatNumber(value);
-
-  const digits =
-    SPEECH_LANGUAGES[language].digits;
-
-  return number.replace(/[0-9]/g, digit => {
-    return digits[Number(digit)];
-  });
-}
-
-function findSpeechVoice(locale) {
-  if (!("speechSynthesis" in window)) return null;
-
-  const voices = window.speechSynthesis.getVoices();
-  const languageCode = locale.split("-")[0].toLowerCase();
-
-  return (
-    voices.find(v => v.lang.toLowerCase() === locale.toLowerCase()) ||
-    voices.find(v => v.lang.toLowerCase().startsWith(languageCode + "-")) ||
-    voices.find(v => v.lang.toLowerCase() === languageCode) ||
-    null
-  );
-}
-
-function speakResult(value) {
-  if (!voiceEnabled) return;
-
-  if (
-    !("speechSynthesis" in window) ||
-    typeof SpeechSynthesisUtterance === "undefined"
-  ) {
-    showMessage("SPEECH NOT SUPPORTED");
-    return;
-  }
-
-  const language = getCalculatorLanguage();
-  const settings = SPEECH_LANGUAGES[language];
-
-  const spokenValue =
-    localizeSpokenNumber(value, language);
-
-  const utterance = new SpeechSynthesisUtterance(
-    settings.phrase(spokenValue)
-  );
-
-  utterance.lang = settings.locale;
-  utterance.rate = 0.95;
-  utterance.pitch = 1;
-  utterance.volume = 1;
-
-  const voice = findSpeechVoice(settings.locale);
-
-  if (voice) {
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-  }
-
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
-}
-
-function updateVoiceButton() {
-  const button = $("voiceToggle");
-  if (!button) return;
-
-  button.textContent = voiceEnabled
-    ? "VOICE ON"
-    : "VOICE OFF";
-
-  button.classList.toggle(
-    "sound-off",
-    !voiceEnabled
-  );
-
-  button.setAttribute(
-    "aria-pressed",
-    String(voiceEnabled)
-  );
-}
-
-function toggleSpokenVoice() {
-  voiceEnabled = !voiceEnabled;
-
-  localStorage.setItem(
-    "bidyutVoice",
-    voiceEnabled ? "on" : "off"
-  );
-
-  if (!voiceEnabled && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-
-  updateVoiceButton();
-
-  showMessage(
-    voiceEnabled ? "VOICE ON" : "VOICE OFF"
-  );
-}
-
-if ("speechSynthesis" in window) {
-  window.speechSynthesis.onvoiceschanged = () => {
-    findSpeechVoice(
-      SPEECH_LANGUAGES[getCalculatorLanguage()].locale
-    );
-  };
-}
-
-$("languageSelect")?.addEventListener("change", () => {
-  localStorage.setItem(
-    "bidyutLanguage",
-    getCalculatorLanguage()
-  );
-
-  showMessage("LANGUAGE SELECTED");
-});
-
-/* =====================================================
-   BASIC OPERATIONS
-   ===================================================== */
+/* ---------------- BASIC OPERATIONS ---------------- */
 
 function calculate(a, operator, b) {
   switch (operator) {
@@ -403,15 +256,13 @@ function calculate(a, operator, b) {
   }
 }
 
-// Operations are evaluated in the order entered.
+// Calculations are evaluated in the order entered.
 function evaluateSequence(values, ops) {
   if (!values.length) return 0;
 
   let result = values[0];
 
-  for (let i = 0; i < ops.length; i++) {
-    if (i + 1 >= values.length) break;
-
+  for (let i = 0; i < ops.length && i + 1 < values.length; i++) {
     result = calculate(
       result,
       ops[i],
@@ -439,7 +290,8 @@ function chooseOperator(operator) {
       return;
     }
 
-    // Changing an operator does not create a new serial.
+    // Repeated operator presses only replace the pending operator.
+    // They never create another number or serial.
     if (!entryReady && operators.length) {
       operators[operators.length - 1] = operator;
       updateActiveSerial();
@@ -466,7 +318,7 @@ function chooseOperator(operator) {
 
 function pressEquals() {
   try {
-    // Repeated equals repeats the last operation.
+    // Repeated equals.
     if (justEvaluated && lastOperator !== null) {
       const previous = Number(entry);
 
@@ -489,8 +341,6 @@ function pressEquals() {
 
       setEntry(result);
       updateSerialNumber(2);
-      updateHistory();
-      speakResult(result);
       return;
     }
 
@@ -498,7 +348,8 @@ function pressEquals() {
 
     const values = [...operands];
 
-    // Add the current display value only if a number was entered.
+    // Add the displayed number only if it is a newly entered
+    // number. A trailing operator must not duplicate a number.
     if (entryReady) {
       if (values.length >= MAX_STEPS) {
         showMessage("1000 NUMBER LIMIT");
@@ -510,8 +361,10 @@ function pressEquals() {
 
     if (!values.length) return;
 
-    const calculationOperators =
-      operators.slice(0, Math.max(0, values.length - 1));
+    const calculationOperators = operators.slice(
+      0,
+      Math.max(0, values.length - 1)
+    );
 
     const result = evaluateSequence(
       values,
@@ -546,17 +399,13 @@ function pressEquals() {
     updateDisplay();
     showMessage();
 
-    updateHistory();
-    speakResult(result);
-
   } catch (error) {
     showMessage(error.message);
   }
 }
 
-/* =====================================================
-   PERCENTAGE AND SQUARE ROOT
-   ===================================================== */
+
+/* ---------------- PERCENTAGE ---------------- */
 
 function percentage() {
   const current = Number(entry);
@@ -570,6 +419,7 @@ function percentage() {
     } else {
       entry = String(current / 100);
     }
+
   } else {
     entry = String(current / 100);
   }
@@ -579,6 +429,9 @@ function percentage() {
   updateActiveSerial();
   updateDisplay();
 }
+
+
+/* ---------------- SQUARE ROOT ---------------- */
 
 function squareRoot() {
   const value = Number(entry);
@@ -592,9 +445,8 @@ function squareRoot() {
   updateActiveSerial();
 }
 
-/* =====================================================
-   TAX AND MARKUP
-   ===================================================== */
+
+/* ---------------- TAX AND MARKUP ---------------- */
 
 function setTaxRate() {
   const rate = prompt(
@@ -639,8 +491,6 @@ function applyTax(addTax) {
   showMessage(
     addTax ? "TAX INCLUDED" : "TAX EXCLUDED"
   );
-
-  updateHistory();
 }
 
 function applyMarkup() {
@@ -664,8 +514,7 @@ function applyMarkup() {
     return;
   }
 
-  const result =
-    base / (1 - percentageValue / 100);
+  const result = base / (1 - percentageValue / 100);
 
   if (!Number.isFinite(result)) {
     showMessage("Math error");
@@ -676,12 +525,10 @@ function applyMarkup() {
   setEntry(result);
 
   showMessage("MARKUP CALCULATED");
-  updateHistory();
 }
 
-/* =====================================================
-   MEMORY
-   ===================================================== */
+
+/* ---------------- MEMORY ---------------- */
 
 function saveMemory() {
   localStorage.setItem(
@@ -715,9 +562,8 @@ function memoryClear() {
   showMessage("MEMORY CLEARED");
 }
 
-/* =====================================================
-   CALCULATION RECORDS
-   ===================================================== */
+
+/* ---------------- CALCULATION RECORDS ---------------- */
 
 function normalizeRecord(record) {
   const normalized = { ...record };
@@ -727,6 +573,7 @@ function normalizeRecord(record) {
       normalized.operands.slice(0, MAX_STEPS);
 
   } else if (Array.isArray(normalized.steps)) {
+    // Older records stored the answer as the last step.
     normalized.operands =
       normalized.steps.slice(0, -1).slice(0, MAX_STEPS);
 
@@ -800,58 +647,8 @@ localStorage.setItem(
   JSON.stringify(reviewRecords)
 );
 
-/* =====================================================
-   HISTORY
-   ===================================================== */
 
-function updateHistory() {
-  const list = $("historyList");
-  if (!list) return;
-
-  list.textContent = "";
-
-  if (!history.length) {
-    const empty = document.createElement("div");
-    empty.className = "history-row";
-    empty.textContent = "No calculations yet";
-    list.appendChild(empty);
-    return;
-  }
-
-  history.forEach(item => {
-    const row = document.createElement("div");
-    row.className = "history-row";
-
-    const date = item.date
-      ? new Date(item.date).toLocaleString()
-      : "";
-
-    row.textContent =
-      `${formatNumber(item.result)}    ${date}`;
-
-    list.appendChild(row);
-  });
-}
-
-function clearHistory() {
-  if (!confirm("Clear calculation history?")) return;
-
-  history = [];
-  reviewRecords = [];
-  currentReview = null;
-
-  localStorage.setItem("bidyutHistory", "[]");
-  localStorage.setItem("bidyutReviewRecords", "[]");
-
-  updateHistory();
-  showMessage("HISTORY CLEARED");
-}
-
-/* =====================================================
-   STEP REVIEW
-   ===================================================== */
-
-// Review starts with the newest number and moves backwards.
+/* ---------------- STEP REVIEW ---------------- */
 
 function stopAutoReview() {
   if (autoReviewTimer) {
@@ -863,9 +660,9 @@ function stopAutoReview() {
 function openReview() {
   stopAutoReview();
 
+  // Show the current unfinished calculation before older records.
   const hasLiveCalculation =
-    !justEvaluated &&
-    (operands.length > 0 || entry !== "0");
+    !justEvaluated && (operands.length > 0 || entry !== "0");
 
   if (hasLiveCalculation) {
     reviewingDraft = true;
@@ -876,10 +673,7 @@ function openReview() {
 
     const values = [...operands];
 
-    if (
-      draftIncludesEntry &&
-      values.length < MAX_STEPS
-    ) {
+    if (draftIncludesEntry && values.length < MAX_STEPS) {
       values.push(Number(entry));
     }
 
@@ -928,10 +722,13 @@ function closeReview() {
 
   if (reviewingDraft && currentReview) {
     if (draftIncludesEntry) {
+      // Restore the active final number.
       operands = currentReview.operands.slice(0, -1);
       entry = draftEntrySnapshot;
       entryReady = draftEntryReadySnapshot;
+
     } else {
+      // All numbers were already committed by operators.
       operands = [...currentReview.operands];
       entry = draftEntrySnapshot;
       entryReady = draftEntryReadySnapshot;
@@ -942,10 +739,7 @@ function closeReview() {
 
     updateActiveSerial();
 
-  } else if (
-    currentReview &&
-    currentReview.operands.length
-  ) {
+  } else if (currentReview && currentReview.operands.length) {
     updateSerialNumber(currentReview.operands.length);
   }
 
@@ -973,6 +767,7 @@ function renderReview() {
   const selectedValue = values[actualIndex];
 
   entry = String(selectedValue);
+
   updateDisplay();
 
   const serial = actualIndex + 1;
@@ -982,8 +777,7 @@ function renderReview() {
   const count = $("stepCount");
 
   if (count) {
-    count.textContent =
-      `${reviewIndex + 1} / ${values.length}`;
+    count.textContent = `${reviewIndex + 1} / ${values.length}`;
   }
 
   const label = $("currentStepLabel");
@@ -995,23 +789,23 @@ function renderReview() {
 
   const list = $("stepList");
 
-  if (!list) return;
+  if (list) {
+    list.textContent = "";
 
-  list.textContent = "";
+    for (let i = values.length - 1; i >= 0; i--) {
+      const row = document.createElement("div");
 
-  for (let i = values.length - 1; i >= 0; i--) {
-    const row = document.createElement("div");
+      row.className = "review-row";
 
-    row.className = "review-row";
+      row.textContent =
+        `${String(i + 1).padStart(4, "0")}   ${formatNumber(values[i])}`;
 
-    row.textContent =
-      `${String(i + 1).padStart(4, "0")}   ${formatNumber(values[i])}`;
+      if (i === actualIndex) {
+        row.classList.add("selected-step");
+      }
 
-    if (i === actualIndex) {
-      row.classList.add("selected-step");
+      list.appendChild(row);
     }
-
-    list.appendChild(row);
   }
 }
 
@@ -1060,7 +854,6 @@ function goToStep() {
     requested < 1 ||
     requested > total
   ) {
-    showMessage("INVALID SERIAL NUMBER");
     return;
   }
 
@@ -1068,9 +861,8 @@ function goToStep() {
   renderReview();
 }
 
-/* =====================================================
-   CORRECT NUMBER
-   ===================================================== */
+
+/* ---------------- CORRECT NUMBER ---------------- */
 
 function correctStep() {
   if (!currentReview) {
@@ -1114,6 +906,7 @@ function correctStep() {
   currentReview.steps = [...currentReview.operands];
 
   if (reviewingDraft) {
+    // Correct the live calculation without saving it as an old record.
     if (
       draftIncludesEntry &&
       actualIndex === currentReview.operands.length - 1
@@ -1160,17 +953,14 @@ function correctStep() {
       "bidyutHistory",
       JSON.stringify(history)
     );
-
-    updateHistory();
   }
 
   renderReview();
   showMessage("STEP CORRECTED");
 }
 
-/* =====================================================
-   AUTO REVIEW
-   ===================================================== */
+
+/* ---------------- AUTO REVIEW ---------------- */
 
 function autoReview() {
   if (!currentReview) {
@@ -1206,9 +996,8 @@ function autoReview() {
   showMessage("AUTO REVIEW");
 }
 
-/* =====================================================
-   BUTTON ACTIONS
-   ===================================================== */
+
+/* ---------------- BUTTON ACTIONS ---------------- */
 
 function handleAction(action) {
   switch (action) {
@@ -1277,11 +1066,28 @@ function handleAction(action) {
   }
 }
 
-/* =====================================================
-   KEYBOARD SUPPORT
-   ===================================================== */
 
-document.addEventListener("keydown", event => {
+/* ---------------- HISTORY ---------------- */
+
+function clearHistory() {
+  if (!confirm("Clear calculation history?")) {
+    return;
+  }
+
+  history = [];
+  reviewRecords = [];
+  currentReview = null;
+
+  localStorage.setItem("bidyutHistory", "[]");
+  localStorage.setItem("bidyutReviewRecords", "[]");
+
+  showMessage("HISTORY CLEARED");
+}
+
+
+/* ---------------- KEYBOARD ---------------- */
+
+document.addEventListener("keydown", (event) => {
   const key = event.key;
 
   if (/^[0-9]$/.test(key)) {
@@ -1315,17 +1121,16 @@ document.addEventListener("keydown", event => {
   }
 });
 
-/* =====================================================
-   CONNECT BUTTONS
-   ===================================================== */
 
-document.querySelectorAll("[data-value]").forEach(button => {
+/* ---------------- CONNECT BUTTONS ---------------- */
+
+document.querySelectorAll("[data-value]").forEach((button) => {
   button.addEventListener("click", () => {
     inputDigit(button.dataset.value);
   });
 });
 
-document.querySelectorAll("[data-action]").forEach(button => {
+document.querySelectorAll("[data-action]").forEach((button) => {
   button.addEventListener("click", () => {
     handleAction(button.dataset.action);
   });
@@ -1382,24 +1187,18 @@ $("displayToggle")?.addEventListener("click", () => {
   showMessage("BIDYUT CALCULATOR");
 });
 
-$("voiceToggle")?.addEventListener(
-  "click",
-  toggleSpokenVoice
-);
 
-/* =====================================================
-   SOUND
-   ===================================================== */
+/* ---------------- SOUND ---------------- */
 
 function updateSoundButton() {
-  const button = $("soundToggle");
-  if (!button) return;
+  const soundButton = $("soundToggle");
 
-  button.textContent = calculatorSound
-    ? "SOUND ON"
-    : "SOUND OFF";
+  if (!soundButton) return;
 
-  button.classList.toggle(
+  soundButton.textContent =
+    calculatorSound ? "SOUND ON" : "SOUND OFF";
+
+  soundButton.classList.toggle(
     "sound-off",
     !calculatorSound
   );
@@ -1410,7 +1209,8 @@ function playButtonSound() {
 
   try {
     const AudioContextClass =
-      window.AudioContext || window.webkitAudioContext;
+      window.AudioContext ||
+      window.webkitAudioContext;
 
     if (!AudioContextClass) return;
 
@@ -1442,10 +1242,16 @@ function playButtonSound() {
     gain.connect(audioContext.destination);
 
     oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.05);
+
+    oscillator.stop(
+      audioContext.currentTime + 0.05
+    );
 
   } catch (error) {
-    console.warn("Calculator sound unavailable", error);
+    console.warn(
+      "Calculator sound unavailable",
+      error
+    );
   }
 }
 
@@ -1464,20 +1270,28 @@ $("soundToggle")?.addEventListener("click", () => {
   }
 });
 
-/* =====================================================
-   BUTTON PRESS ANIMATION
-   ===================================================== */
 
-document.querySelectorAll(".key").forEach(button => {
+/* ---------------- BUTTON PRESS ANIMATION ---------------- */
+
+document.querySelectorAll(".key").forEach((button) => {
   button.addEventListener("click", () => {
-    button.classList.remove("blink", "is-pressed");
+    button.classList.remove(
+      "blink",
+      "is-pressed"
+    );
 
     void button.offsetWidth;
 
-    button.classList.add("blink", "is-pressed");
+    button.classList.add(
+      "blink",
+      "is-pressed"
+    );
 
     setTimeout(() => {
-      button.classList.remove("blink", "is-pressed");
+      button.classList.remove(
+        "blink",
+        "is-pressed"
+      );
     }, 180);
 
     if (button.id !== "soundToggle") {
@@ -1486,23 +1300,9 @@ document.querySelectorAll(".key").forEach(button => {
   });
 });
 
-/* =====================================================
-   START
-   ===================================================== */
 
-const languageSelector = $("languageSelect");
-
-if (languageSelector) {
-  const savedLanguage =
-    localStorage.getItem("bidyutLanguage");
-
-  if (["en", "hi", "as"].includes(savedLanguage)) {
-    languageSelector.value = savedLanguage;
-  }
-}
+/* ---------------- START ---------------- */
 
 updateSoundButton();
-updateVoiceButton();
 updateSerialNumber(1);
 updateDisplay();
-updateHistory();
