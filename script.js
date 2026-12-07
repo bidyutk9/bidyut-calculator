@@ -1,8 +1,9 @@
 
-/* ==========================================
+/* =====================================================
    BIDYUT CALCULATOR
-   Individual number serials + backward review
-   ========================================== */
+   1,000 numbered entries | Correct live review
+   Created for BIDYUTSCREATIONS
+   ===================================================== */
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,6 +14,17 @@ const memoryIndicator = $("memoryIndicator");
 const serialDisplay = $("serialNumber");
 
 const MAX_STEPS = 1000;
+const MAX_HISTORY = 100;
+
+function readStorage(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch (error) {
+    console.warn(`Could not read ${key} from storage.`, error);
+    return fallback;
+  }
+}
 
 let entry = "0";
 let entryReady = true;
@@ -21,18 +33,23 @@ let operators = [];
 let justEvaluated = false;
 
 let memory = Number(localStorage.getItem("bidyutMemory") || 0);
+if (!Number.isFinite(memory)) memory = 0;
+
 let taxRate = Number(localStorage.getItem("bidyutTaxRate") || 0);
+if (!Number.isFinite(taxRate) || taxRate < 0) taxRate = 0;
 
-let reviewRecords = JSON.parse(
-  localStorage.getItem("bidyutReviewRecords") || "[]"
-);
+let reviewRecords = readStorage("bidyutReviewRecords", []);
+if (!Array.isArray(reviewRecords)) reviewRecords = [];
 
-let history = JSON.parse(
-  localStorage.getItem("bidyutHistory") || "[]"
-);
+let history = readStorage("bidyutHistory", []);
+if (!Array.isArray(history)) history = [];
 
 let reviewIndex = 0;
 let currentReview = null;
+let reviewingDraft = false;
+let draftIncludesEntry = false;
+let draftEntrySnapshot = "0";
+let draftEntryReadySnapshot = true;
 let lastOperator = null;
 let lastOperand = null;
 let autoReviewTimer = null;
@@ -43,24 +60,40 @@ let calculatorSound =
 let audioContext = null;
 
 
-/* ---------- DISPLAY ---------- */
+/* ---------------- DISPLAY ---------------- */
 
 function formatNumber(value) {
-  if (!Number.isFinite(Number(value))) return "Error";
+  const number = Number(value);
 
-  let number = Number(value);
+  if (!Number.isFinite(number)) return "Error";
 
-  if (Object.is(number, -0)) number = 0;
-
-  return Number(number.toPrecision(12)).toString();
+  return Number(
+    (Object.is(number, -0) ? 0 : number).toPrecision(12)
+  ).toString();
 }
 
 function updateSerialNumber(number) {
   if (!serialDisplay) return;
 
-  const safeNumber = Math.max(1, Number(number) || 1);
+  const safeNumber = Math.min(
+    MAX_STEPS,
+    Math.max(1, Number(number) || 1)
+  );
 
-  serialDisplay.textContent = String(safeNumber).padStart(4, "0");
+  serialDisplay.textContent =
+    String(safeNumber).padStart(4, "0");
+}
+
+// After an operator, show the serial of the number
+// just committed, not the serial of the next number.
+function updateActiveSerial() {
+  if (entryReady) {
+    updateSerialNumber(operands.length + 1);
+  } else if (operands.length > 0) {
+    updateSerialNumber(operands.length);
+  } else {
+    updateSerialNumber(1);
+  }
 }
 
 function updateDisplay() {
@@ -77,7 +110,7 @@ function updateDisplay() {
   }
 
   if ($("displayMode")) {
-    $("displayMode").textContent = "1000";
+    $("displayMode").textContent = String(MAX_STEPS);
   }
 }
 
@@ -94,17 +127,23 @@ function setEntry(value) {
 }
 
 
-/* ---------- NUMBER INPUT ---------- */
+/* ---------------- NUMBER INPUT ---------------- */
 
 function inputDigit(digit) {
-
   if (justEvaluated) {
     operands = [];
     operators = [];
     justEvaluated = false;
     entry = "0";
+    entryReady = true;
+    lastOperator = null;
+    lastOperand = null;
+  }
 
-    updateSerialNumber(1);
+  // Do not allow a 1,001st number.
+  if (!entryReady && operands.length >= MAX_STEPS) {
+    showMessage("1000 NUMBER LIMIT");
+    return;
   }
 
   if (!entryReady) {
@@ -112,13 +151,11 @@ function inputDigit(digit) {
     entryReady = true;
 
   } else if (digit === ".") {
-
     if (!entry.includes(".")) {
       entry += ".";
     }
 
   } else {
-
     entry = entry === "0" ? digit : entry + digit;
   }
 
@@ -126,8 +163,7 @@ function inputDigit(digit) {
     entry = entry.slice(0, 15);
   }
 
-  updateSerialNumber(operands.length + 1);
-
+  updateActiveSerial();
   showMessage();
   updateDisplay();
 }
@@ -136,8 +172,7 @@ function clearEntry() {
   entry = "0";
   entryReady = true;
 
-  updateSerialNumber(operands.length + 1);
-
+  updateActiveSerial();
   showMessage();
   updateDisplay();
 }
@@ -154,6 +189,8 @@ function allClear() {
   lastOperand = null;
 
   currentReview = null;
+  reviewingDraft = false;
+  draftIncludesEntry = false;
   reviewIndex = 0;
 
   if (autoReviewTimer) {
@@ -161,8 +198,12 @@ function allClear() {
     autoReviewTimer = null;
   }
 
-  updateSerialNumber(1);
+  const panel = $("stepReviewPanel");
+  if (panel) {
+    panel.classList.add("hidden-panel");
+  }
 
+  updateSerialNumber(1);
   showMessage();
   updateDisplay();
 }
@@ -178,7 +219,7 @@ function backspace() {
     entry = "0";
   }
 
-  updateSerialNumber(operands.length + 1);
+  updateActiveSerial();
   updateDisplay();
 }
 
@@ -191,12 +232,10 @@ function changeSign() {
 }
 
 
-/* ---------- BASIC OPERATIONS ---------- */
+/* ---------------- BASIC OPERATIONS ---------------- */
 
 function calculate(a, operator, b) {
-
   switch (operator) {
-
     case "add":
       return a + b;
 
@@ -207,11 +246,9 @@ function calculate(a, operator, b) {
       return a * b;
 
     case "divide":
-
       if (b === 0) {
         throw new Error("Cannot divide by zero");
       }
-
       return a / b;
 
     default:
@@ -219,27 +256,45 @@ function calculate(a, operator, b) {
   }
 }
 
+// Calculations are evaluated in the order entered.
+function evaluateSequence(values, ops) {
+  if (!values.length) return 0;
+
+  let result = values[0];
+
+  for (let i = 0; i < ops.length && i + 1 < values.length; i++) {
+    result = calculate(
+      result,
+      ops[i],
+      values[i + 1]
+    );
+  }
+
+  return result;
+}
+
 function chooseOperator(operator) {
-
   try {
-
     if (justEvaluated) {
-
       operands = [Number(entry)];
       operators = [operator];
 
       justEvaluated = false;
       entryReady = false;
 
-      updateSerialNumber(2);
-      showMessage();
+      lastOperator = null;
+      lastOperand = null;
 
+      updateSerialNumber(1);
+      showMessage();
       return;
     }
 
+    // Repeated operator presses only replace the pending operator.
+    // They never create another number or serial.
     if (!entryReady && operators.length) {
-
       operators[operators.length - 1] = operator;
+      updateActiveSerial();
       return;
     }
 
@@ -253,40 +308,18 @@ function chooseOperator(operator) {
 
     entryReady = false;
 
-    updateSerialNumber(operands.length + 1);
-
+    updateActiveSerial();
     showMessage();
 
   } catch (error) {
-
     showMessage(error.message);
   }
 }
 
-function evaluateSequence(values, ops) {
-
-  if (!values.length) return 0;
-
-  let result = values[0];
-
-  for (let i = 0; i < ops.length; i++) {
-
-    result = calculate(
-      result,
-      ops[i],
-      values[i + 1]
-    );
-  }
-
-  return result;
-}
-
 function pressEquals() {
-
   try {
-
+    // Repeated equals.
     if (justEvaluated && lastOperator !== null) {
-
       const previous = Number(entry);
 
       const result = calculate(
@@ -308,29 +341,34 @@ function pressEquals() {
 
       setEntry(result);
       updateSerialNumber(2);
-
       return;
     }
 
     if (!operators.length) return;
 
-    if (entryReady) {
+    const values = [...operands];
 
-      if (operands.length >= MAX_STEPS) {
+    // Add the displayed number only if it is a newly entered
+    // number. A trailing operator must not duplicate a number.
+    if (entryReady) {
+      if (values.length >= MAX_STEPS) {
         showMessage("1000 NUMBER LIMIT");
         return;
       }
 
-      operands.push(Number(entry));
-
-    } else {
-
-      operands.push(operands[operands.length - 1]);
+      values.push(Number(entry));
     }
 
+    if (!values.length) return;
+
+    const calculationOperators = operators.slice(
+      0,
+      Math.max(0, values.length - 1)
+    );
+
     const result = evaluateSequence(
-      operands,
-      operators
+      values,
+      calculationOperators
     );
 
     if (!Number.isFinite(result)) {
@@ -338,90 +376,79 @@ function pressEquals() {
     }
 
     const record = {
-      operands: [...operands],
-      operators: [...operators],
+      operands: [...values],
+      operators: [...calculationOperators],
       result,
       date: new Date().toISOString()
     };
 
-    lastOperator = operators[operators.length - 1];
-    lastOperand = operands[operands.length - 1];
+    lastOperator = operators[operators.length - 1] || null;
+    lastOperand = values[values.length - 1];
 
     saveCalculation(record);
 
-    setEntry(result);
-
-    updateSerialNumber(record.operands.length);
+    entry = formatNumber(result);
+    entryReady = true;
 
     operands = [];
     operators = [];
 
     justEvaluated = true;
 
-  } catch (error) {
-
-    entry = "0";
-
+    updateSerialNumber(record.operands.length);
     updateDisplay();
-    showMessage(error.message);
+    showMessage();
 
-    operands = [];
-    operators = [];
+  } catch (error) {
+    showMessage(error.message);
   }
 }
 
 
-/* ---------- PERCENTAGE ---------- */
+/* ---------------- PERCENTAGE ---------------- */
 
 function percentage() {
-
   const current = Number(entry);
 
   if (operators.length && operands.length) {
-
     const base = operands[operands.length - 1];
     const op = operators[operators.length - 1];
 
     if (op === "add" || op === "subtract") {
-
       entry = String(base * current / 100);
-
     } else {
-
       entry = String(current / 100);
     }
 
   } else {
-
     entry = String(current / 100);
   }
 
   entryReady = true;
 
+  updateActiveSerial();
   updateDisplay();
 }
 
 
-/* ---------- SQUARE ROOT ---------- */
+/* ---------------- SQUARE ROOT ---------------- */
 
 function squareRoot() {
-
   const value = Number(entry);
 
   if (value < 0) {
-
     showMessage("Math error");
     return;
   }
 
   setEntry(Math.sqrt(value));
+  updateActiveSerial();
 }
 
 
-/* ---------- TAX AND MARKUP ---------- */
+/* ---------------- TAX AND MARKUP ---------------- */
 
 function setTaxRate() {
-
   const rate = prompt(
     "Enter TAX RATE (%):",
     String(taxRate)
@@ -432,7 +459,6 @@ function setTaxRate() {
   const value = Number(rate);
 
   if (!Number.isFinite(value) || value < 0) {
-
     showMessage("Invalid tax rate");
     return;
   }
@@ -448,15 +474,18 @@ function setTaxRate() {
 }
 
 function applyTax(addTax) {
-
   const base = Number(entry);
 
   const result = addTax
     ? base * (1 + taxRate / 100)
     : base / (1 + taxRate / 100);
 
-  saveSpecialCalculation(base, result);
+  if (!Number.isFinite(result)) {
+    showMessage("Math error");
+    return;
+  }
 
+  saveSpecialCalculation(base, result);
   setEntry(result);
 
   showMessage(
@@ -465,7 +494,6 @@ function applyTax(addTax) {
 }
 
 function applyMarkup() {
-
   const base = Number(entry);
 
   const rate = prompt(
@@ -482,25 +510,27 @@ function applyMarkup() {
     percentageValue < 0 ||
     percentageValue >= 100
   ) {
-
     showMessage("Invalid markup rate");
     return;
   }
 
   const result = base / (1 - percentageValue / 100);
 
-  saveSpecialCalculation(base, result);
+  if (!Number.isFinite(result)) {
+    showMessage("Math error");
+    return;
+  }
 
+  saveSpecialCalculation(base, result);
   setEntry(result);
 
   showMessage("MARKUP CALCULATED");
 }
 
 
-/* ---------- MEMORY ---------- */
+/* ---------------- MEMORY ---------------- */
 
 function saveMemory() {
-
   localStorage.setItem(
     "bidyutMemory",
     String(memory)
@@ -510,77 +540,49 @@ function saveMemory() {
 }
 
 function memoryRecall() {
-
   setEntry(memory);
-
-  updateSerialNumber(operands.length + 1);
+  updateActiveSerial();
 }
 
 function memoryAdd() {
-
   memory += Number(entry);
-
   saveMemory();
-
   showMessage("M+");
 }
 
 function memorySubtract() {
-
   memory -= Number(entry);
-
   saveMemory();
-
   showMessage("M-");
 }
 
 function memoryClear() {
-
   memory = 0;
-
   saveMemory();
-
   showMessage("MEMORY CLEARED");
 }
 
 
-/* ---------- CALCULATION RECORDS ---------- */
-
-/*
-  Each serial belongs to one entered number.
-
-  Example:
-  9 + 6 + 5 + 3
-
-  0001 = 9
-  0002 = 6
-  0003 = 5
-  0004 = 3
-
-  The final answer is NOT an extra numbered entry.
-*/
+/* ---------------- CALCULATION RECORDS ---------------- */
 
 function normalizeRecord(record) {
-
   const normalized = { ...record };
 
-  if (
-    Array.isArray(normalized.operands) &&
-    normalized.operands.length
-  ) {
-
+  if (Array.isArray(normalized.operands)) {
     normalized.operands =
       normalized.operands.slice(0, MAX_STEPS);
 
   } else if (Array.isArray(normalized.steps)) {
-
+    // Older records stored the answer as the last step.
     normalized.operands =
       normalized.steps.slice(0, -1).slice(0, MAX_STEPS);
 
   } else {
-
     normalized.operands = [];
   }
+
+  normalized.operands =
+    normalized.operands.map(Number).filter(Number.isFinite);
 
   normalized.operators = Array.isArray(normalized.operators)
     ? normalized.operators.slice(
@@ -596,16 +598,14 @@ function normalizeRecord(record) {
 
 reviewRecords = reviewRecords.map(normalizeRecord);
 
-
 function saveCalculation(record) {
-
   const savedRecord = normalizeRecord(record);
 
   savedRecord.steps = [...savedRecord.operands];
 
   reviewRecords.push(savedRecord);
 
-  if (reviewRecords.length > 100) {
+  if (reviewRecords.length > MAX_HISTORY) {
     reviewRecords.shift();
   }
 
@@ -614,7 +614,7 @@ function saveCalculation(record) {
     date: record.date
   });
 
-  if (history.length > 100) {
+  if (history.length > MAX_HISTORY) {
     history.pop();
   }
 
@@ -629,27 +629,18 @@ function saveCalculation(record) {
   );
 
   currentReview = savedRecord;
+  reviewingDraft = false;
   reviewIndex = 0;
-
-  updateSerialNumber(
-    savedRecord.operands.length || 1
-  );
 }
 
 function saveSpecialCalculation(base, result) {
-
   saveCalculation({
-
     operands: [base],
     operators: [],
     result,
-
     date: new Date().toISOString()
   });
 }
-
-
-/* Save migrated older records in the new format */
 
 localStorage.setItem(
   "bidyutReviewRecords",
@@ -657,68 +648,118 @@ localStorage.setItem(
 );
 
 
-/* ---------- STEP REVIEW ---------- */
+/* ---------------- STEP REVIEW ---------------- */
 
-/*
-  reviewIndex = 0 means the latest number.
-  Increasing reviewIndex moves backward.
-*/
+function stopAutoReview() {
+  if (autoReviewTimer) {
+    clearInterval(autoReviewTimer);
+    autoReviewTimer = null;
+  }
+}
 
 function openReview() {
+  stopAutoReview();
 
-  if (!reviewRecords.length) {
+  // Show the current unfinished calculation before older records.
+  const hasLiveCalculation =
+    !justEvaluated && (operands.length > 0 || entry !== "0");
 
-    showMessage("NO CALCULATION");
-    return;
+  if (hasLiveCalculation) {
+    reviewingDraft = true;
+
+    draftEntrySnapshot = entry;
+    draftEntryReadySnapshot = entryReady;
+    draftIncludesEntry = entryReady;
+
+    const values = [...operands];
+
+    if (draftIncludesEntry && values.length < MAX_STEPS) {
+      values.push(Number(entry));
+    }
+
+    currentReview = {
+      operands: values,
+      operators: operators.slice(
+        0,
+        Math.max(0, values.length - 1)
+      ),
+      result: null,
+      date: new Date().toISOString()
+    };
+
+  } else {
+    if (!reviewRecords.length) {
+      showMessage("NO CALCULATION");
+      return;
+    }
+
+    reviewingDraft = false;
+
+    currentReview = normalizeRecord(
+      reviewRecords[reviewRecords.length - 1]
+    );
   }
-
-  currentReview = normalizeRecord(
-    reviewRecords[reviewRecords.length - 1]
-  );
 
   reviewIndex = 0;
 
-  $("stepReviewPanel").classList.remove("hidden-panel");
+  const panel = $("stepReviewPanel");
+
+  if (panel) {
+    panel.classList.remove("hidden-panel");
+  }
 
   renderReview();
 }
 
 function closeReview() {
+  stopAutoReview();
 
-  $("stepReviewPanel").classList.add("hidden-panel");
+  const panel = $("stepReviewPanel");
+
+  if (panel) {
+    panel.classList.add("hidden-panel");
+  }
+
+  if (reviewingDraft && currentReview) {
+    if (draftIncludesEntry) {
+      // Restore the active final number.
+      operands = currentReview.operands.slice(0, -1);
+      entry = draftEntrySnapshot;
+      entryReady = draftEntryReadySnapshot;
+
+    } else {
+      // All numbers were already committed by operators.
+      operands = [...currentReview.operands];
+      entry = draftEntrySnapshot;
+      entryReady = draftEntryReadySnapshot;
+    }
+
+    reviewingDraft = false;
+    draftIncludesEntry = false;
+
+    updateActiveSerial();
+
+  } else if (currentReview && currentReview.operands.length) {
+    updateSerialNumber(currentReview.operands.length);
+  }
 
   updateDisplay();
-
-  if (
-    currentReview &&
-    currentReview.operands.length
-  ) {
-
-    updateSerialNumber(
-      currentReview.operands.length
-    );
-  }
 }
 
 function renderReview() {
-
   if (!currentReview) return;
 
   const values = currentReview.operands || [];
 
   if (!values.length) {
-
     showMessage("NO NUMBER STEPS");
     return;
   }
 
-  if (reviewIndex < 0) {
-    reviewIndex = 0;
-  }
-
-  if (reviewIndex >= values.length) {
-    reviewIndex = values.length - 1;
-  }
+  reviewIndex = Math.max(
+    0,
+    Math.min(reviewIndex, values.length - 1)
+  );
 
   const actualIndex =
     values.length - 1 - reviewIndex;
@@ -733,81 +774,80 @@ function renderReview() {
 
   updateSerialNumber(serial);
 
-  $("stepCount").textContent =
-    `${reviewIndex + 1} / ${values.length}`;
+  const count = $("stepCount");
 
-  $("currentStepLabel").textContent =
-    `SERIAL ${String(serial).padStart(4, "0")}`;
+  if (count) {
+    count.textContent = `${reviewIndex + 1} / ${values.length}`;
+  }
+
+  const label = $("currentStepLabel");
+
+  if (label) {
+    label.textContent =
+      `SERIAL ${String(serial).padStart(4, "0")}`;
+  }
 
   const list = $("stepList");
 
-  list.textContent = "";
+  if (list) {
+    list.textContent = "";
 
-  for (let i = values.length - 1; i >= 0; i--) {
+    for (let i = values.length - 1; i >= 0; i--) {
+      const row = document.createElement("div");
 
-    const row = document.createElement("div");
+      row.className = "review-row";
 
-    row.className = "review-row";
+      row.textContent =
+        `${String(i + 1).padStart(4, "0")}   ${formatNumber(values[i])}`;
 
-    const rowSerial = i + 1;
+      if (i === actualIndex) {
+        row.classList.add("selected-step");
+      }
 
-    row.textContent =
-      `${String(rowSerial).padStart(4, "0")}   ${formatNumber(values[i])}`;
-
-    if (i === actualIndex) {
-      row.classList.add("selected-step");
+      list.appendChild(row);
     }
-
-    list.appendChild(row);
   }
 }
 
 function previousStep() {
-
   if (!currentReview) {
-
     openReview();
     return;
   }
 
   if (reviewIndex < currentReview.operands.length - 1) {
-
     reviewIndex++;
-
     renderReview();
   }
 }
 
 function nextStep() {
-
   if (!currentReview) {
-
     openReview();
     return;
   }
 
   if (reviewIndex > 0) {
-
     reviewIndex--;
-
     renderReview();
   }
 }
 
 function goToStep() {
-
   if (!currentReview) {
-
     openReview();
-
     if (!currentReview) return;
   }
 
   const total = currentReview.operands.length;
 
-  const requested = Number(
-    prompt(`Enter serial number (1-${total}):`)
+  const answer = prompt(
+    `Enter serial number (1-${total}):`
   );
+
+  if (answer === null || answer.trim() === "") return;
+
+  const requested = Number(answer);
 
   if (
     !Number.isInteger(requested) ||
@@ -818,19 +858,15 @@ function goToStep() {
   }
 
   reviewIndex = total - requested;
-
   renderReview();
 }
 
 
-/* ---------- CORRECT NUMBER ---------- */
+/* ---------------- CORRECT NUMBER ---------------- */
 
 function correctStep() {
-
   if (!currentReview) {
-
     openReview();
-
     if (!currentReview) return;
   }
 
@@ -843,7 +879,6 @@ function correctStep() {
     actualIndex < 0 ||
     actualIndex >= values.length
   ) {
-
     showMessage("SELECT A NUMBER STEP");
     return;
   }
@@ -863,59 +898,71 @@ function correctStep() {
     newValue.trim() === "" ||
     !Number.isFinite(corrected)
   ) {
-
     showMessage("INVALID NUMBER");
     return;
   }
 
   currentReview.operands[actualIndex] = corrected;
-
   currentReview.steps = [...currentReview.operands];
 
-  currentReview.result = currentReview.operands.length
-    ? evaluateSequence(
-        currentReview.operands,
-        currentReview.operators.slice(
-          0,
-          currentReview.operands.length - 1
-        )
+  if (reviewingDraft) {
+    // Correct the live calculation without saving it as an old record.
+    if (
+      draftIncludesEntry &&
+      actualIndex === currentReview.operands.length - 1
+    ) {
+      draftEntrySnapshot = String(corrected);
+    }
+
+    operands = draftIncludesEntry
+      ? currentReview.operands.slice(0, -1)
+      : [...currentReview.operands];
+
+  } else {
+    currentReview.result = evaluateSequence(
+      currentReview.operands,
+      currentReview.operators.slice(
+        0,
+        Math.max(0, currentReview.operands.length - 1)
       )
-    : 0;
+    );
 
-  currentReview.date = new Date().toISOString();
+    currentReview.date = new Date().toISOString();
 
-  reviewRecords[reviewRecords.length - 1] =
-    currentReview;
+    const recordIndex = reviewRecords.length - 1;
 
-  localStorage.setItem(
-    "bidyutReviewRecords",
-    JSON.stringify(reviewRecords)
-  );
+    if (recordIndex >= 0) {
+      reviewRecords[recordIndex] = currentReview;
+    }
 
-  history.unshift({
-    result: currentReview.result,
-    date: currentReview.date
-  });
+    localStorage.setItem(
+      "bidyutReviewRecords",
+      JSON.stringify(reviewRecords)
+    );
 
-  if (history.length > 100) {
-    history.pop();
+    history.unshift({
+      result: currentReview.result,
+      date: currentReview.date
+    });
+
+    if (history.length > MAX_HISTORY) {
+      history.pop();
+    }
+
+    localStorage.setItem(
+      "bidyutHistory",
+      JSON.stringify(history)
+    );
   }
 
-  localStorage.setItem(
-    "bidyutHistory",
-    JSON.stringify(history)
-  );
-
   renderReview();
-
   showMessage("STEP CORRECTED");
 }
 
 
-/* ---------- AUTO REVIEW ---------- */
+/* ---------------- AUTO REVIEW ---------------- */
 
 function autoReview() {
-
   if (!currentReview) {
     openReview();
   }
@@ -923,38 +970,26 @@ function autoReview() {
   if (!currentReview) return;
 
   if (autoReviewTimer) {
-
-    clearInterval(autoReviewTimer);
-
-    autoReviewTimer = null;
-
+    stopAutoReview();
     showMessage("AUTO REVIEW STOPPED");
-
     return;
   }
 
   reviewIndex = 0;
-
   renderReview();
 
   autoReviewTimer = setInterval(() => {
-
     if (
-      reviewIndex < currentReview.operands.length - 1
+      !currentReview ||
+      reviewIndex >= currentReview.operands.length - 1
     ) {
-
-      reviewIndex++;
-
-      renderReview();
-
-    } else {
-
-      clearInterval(autoReviewTimer);
-
-      autoReviewTimer = null;
-
+      stopAutoReview();
       showMessage("REVIEW COMPLETE");
+      return;
     }
+
+    reviewIndex++;
+    renderReview();
 
   }, 1000);
 
@@ -962,12 +997,10 @@ function autoReview() {
 }
 
 
-/* ---------- BUTTON ACTIONS ---------- */
+/* ---------------- BUTTON ACTIONS ---------------- */
 
 function handleAction(action) {
-
   switch (action) {
-
     case "add":
     case "subtract":
     case "multiply":
@@ -1034,92 +1067,74 @@ function handleAction(action) {
 }
 
 
-/* ---------- HISTORY ---------- */
+/* ---------------- HISTORY ---------------- */
 
 function clearHistory() {
-
   if (!confirm("Clear calculation history?")) {
     return;
   }
 
   history = [];
+  reviewRecords = [];
+  currentReview = null;
 
-  localStorage.setItem(
-    "bidyutHistory",
-    "[]"
-  );
+  localStorage.setItem("bidyutHistory", "[]");
+  localStorage.setItem("bidyutReviewRecords", "[]");
+
+  showMessage("HISTORY CLEARED");
 }
 
 
-/* ---------- KEYBOARD ---------- */
+/* ---------------- KEYBOARD ---------------- */
 
 document.addEventListener("keydown", (event) => {
-
   const key = event.key;
 
   if (/^[0-9]$/.test(key)) {
-
     inputDigit(key);
 
   } else if (key === ".") {
-
     inputDigit(".");
 
   } else if (key === "+") {
-
     chooseOperator("add");
 
   } else if (key === "-") {
-
     chooseOperator("subtract");
 
   } else if (key === "*") {
-
     chooseOperator("multiply");
 
   } else if (key === "/") {
-
     event.preventDefault();
-
     chooseOperator("divide");
 
   } else if (key === "Enter" || key === "=") {
-
     event.preventDefault();
-
     pressEquals();
 
   } else if (key === "Backspace") {
-
     backspace();
 
   } else if (key === "Escape") {
-
     allClear();
   }
 });
 
 
-/* ---------- CONNECT BUTTONS ---------- */
+/* ---------------- CONNECT BUTTONS ---------------- */
 
 document.querySelectorAll("[data-value]").forEach((button) => {
-
   button.addEventListener("click", () => {
-
     inputDigit(button.dataset.value);
-
   });
 });
 
 document.querySelectorAll("[data-action]").forEach((button) => {
-
   button.addEventListener("click", () => {
-
     handleAction(button.dataset.action);
-
   });
 });
-
 
 $("taxRate")?.addEventListener("click", setTaxRate);
 
@@ -1169,16 +1184,13 @@ $("clearHistoryButton")?.addEventListener(
 );
 
 $("displayToggle")?.addEventListener("click", () => {
-
   showMessage("BIDYUT CALCULATOR");
-
 });
 
 
-/* ---------- SOUND ---------- */
+/* ---------------- SOUND ---------------- */
 
 function updateSoundButton() {
-
   const soundButton = $("soundToggle");
 
   if (!soundButton) return;
@@ -1193,11 +1205,9 @@ function updateSoundButton() {
 }
 
 function playButtonSound() {
-
   if (!calculatorSound) return;
 
   try {
-
     const AudioContextClass =
       window.AudioContext ||
       window.webkitAudioContext;
@@ -1213,11 +1223,9 @@ function playButtonSound() {
     }
 
     const oscillator = audioContext.createOscillator();
-
     const gain = audioContext.createGain();
 
     oscillator.type = "sine";
-
     oscillator.frequency.value = 1150;
 
     gain.gain.setValueAtTime(
@@ -1231,7 +1239,6 @@ function playButtonSound() {
     );
 
     oscillator.connect(gain);
-
     gain.connect(audioContext.destination);
 
     oscillator.start();
@@ -1241,7 +1248,6 @@ function playButtonSound() {
     );
 
   } catch (error) {
-
     console.warn(
       "Calculator sound unavailable",
       error
@@ -1250,7 +1256,6 @@ function playButtonSound() {
 }
 
 $("soundToggle")?.addEventListener("click", () => {
-
   calculatorSound = !calculatorSound;
 
   localStorage.setItem(
@@ -1266,12 +1271,10 @@ $("soundToggle")?.addEventListener("click", () => {
 });
 
 
-/* ---------- BUTTON PRESS ANIMATION ---------- */
+/* ---------------- BUTTON PRESS ANIMATION ---------------- */
 
 document.querySelectorAll(".key").forEach((button) => {
-
   button.addEventListener("click", () => {
-
     button.classList.remove(
       "blink",
       "is-pressed"
@@ -1285,12 +1288,10 @@ document.querySelectorAll(".key").forEach((button) => {
     );
 
     setTimeout(() => {
-
       button.classList.remove(
         "blink",
         "is-pressed"
       );
-
     }, 180);
 
     if (button.id !== "soundToggle") {
@@ -1300,10 +1301,8 @@ document.querySelectorAll(".key").forEach((button) => {
 });
 
 
-/* ---------- START ---------- */
+/* ---------------- START ---------------- */
 
 updateSoundButton();
-
 updateSerialNumber(1);
-
 updateDisplay();
