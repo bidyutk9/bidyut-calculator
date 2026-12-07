@@ -1,386 +1,445 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#252525">
-  <meta name="description" content="BIDYUT CALCULATOR - A multilingual calculator with 1,000-step review.">
+  <meta name="theme-color" content="#34343e">
+
+  <meta name="description"
+    content="BIDYUT CALCULATOR - A desktop-style calculator with tax, memory, and 1000-step check and correct functionality.">
+
   <title>BIDYUT CALCULATOR</title>
 
-  <style>
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 20px 10px;
-      background: #e8e8e8;
-      color: #222;
-      font-family: Arial, sans-serif;
-    }
-
-    .calculator {
-      width: min(100%, 390px);
-      margin: 0 auto;
-      padding: 18px;
-      border-radius: 22px;
-      background: linear-gradient(145deg, #454545, #242424);
-      box-shadow: 0 12px 30px #0004, inset 0 2px 3px #ffffff20;
-      border: 1px solid #555;
-    }
-
-    .brand {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: #eee;
-      margin: 0 2px 12px;
-    }
-
-    .brand strong {
-      font-size: 17px;
-      letter-spacing: 1.5px;
-    }
-
-    .brand small {
-      font-size: 9px;
-      color: #bbb;
-    }
-
-    .lcd {
-      min-height: 100px;
-      padding: 10px 13px;
-      margin-bottom: 14px;
-      border: 5px solid #171717;
-      border-radius: 8px;
-      background: #c9dfb0;
-      color: #172515;
-      box-shadow: inset 0 2px 8px #0003;
-      font-family: "Courier New", monospace;
-      overflow: hidden;
-    }
-
-    .lcd-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      min-height: 17px;
-    }
-
-    #expressionDisplay {
-      min-height: 15px;
-      font-size: 11px;
-      text-align: right;
-      opacity: .8;
-    }
-
-    #mainDisplay {
-      min-height: 38px;
-      text-align: right;
-      font-size: clamp(27px, 8vw, 36px);
-      font-weight: bold;
-      overflow-wrap: anywhere;
-    }
-
-    #displayMessage {
-      min-height: 14px;
-      font-size: 10px;
-      text-align: left;
-    }
-
-    .settings {
-      display: flex;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-
-    .settings select,
-    .settings button {
-      min-width: 0;
-      flex: 1;
-      padding: 8px 4px;
-      border: 1px solid #777;
-      border-radius: 6px;
-      background: #303030;
-      color: #fff;
-      font-size: 10px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    .settings button.sound-off {
-      background: #713838;
-    }
-
-    .keypad {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-    }
-
-    .key {
-      min-height: 53px;
-      border: 0;
-      border-radius: 9px;
-      background: linear-gradient(#f7f7f7, #c9c9c9);
-      color: #202020;
-      box-shadow: 0 4px 0 #888, 0 5px 7px #0005;
-      font-size: 19px;
-      font-weight: bold;
-      cursor: pointer;
-      user-select: none;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    .key:active,
-    .key.is-pressed {
-      transform: translateY(3px);
-      box-shadow: 0 1px 0 #888;
-    }
-
-    .key.blink {
-      animation: keyBlink .18s ease;
-    }
-
-    @keyframes keyBlink {
-      0% { filter: brightness(1); }
-      50% { filter: brightness(1.5); }
-      100% { filter: brightness(1); }
-    }
-
-    .key.function {
-      background: linear-gradient(#777, #484848);
-      color: white;
-      box-shadow: 0 4px 0 #222, 0 5px 7px #0005;
-      font-size: 12px;
-    }
-
-    .key.operator {
-      background: linear-gradient(#f2c875, #c28b35);
-      color: #241b0d;
-    }
-
-    .key.equals {
-      background: linear-gradient(#9acb83, #548c43);
-      color: #10220c;
-    }
-
-    .key.clear {
-      background: linear-gradient(#f5a1b0, #c65c70);
-      color: #351018;
-      font-size: 13px;
-    }
-
-    .key.wide {
-      grid-column: span 2;
-    }
-
-    .utility-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-      margin-top: 9px;
-    }
-
-    .utility-row button,
-    .review-controls button,
-    .panel button {
-      padding: 10px 5px;
-      border: 1px solid #777;
-      border-radius: 6px;
-      background: #353535;
-      color: #fff;
-      font-size: 10px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    .review-controls {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 7px;
-      margin-top: 9px;
-    }
-
-    .review-panel,
-    .panel {
-      margin-top: 14px;
-      padding: 12px;
-      border: 1px solid #666;
-      border-radius: 9px;
-      background: #303030;
-      color: #eee;
-    }
-
-    .review-panel h3,
-    .panel h3 {
-      margin: 0 0 9px;
-      font-size: 13px;
-    }
-
-    .review-info {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 8px;
-      font-size: 11px;
-      color: #c9dfb0;
-    }
-
-    #stepList,
-    #historyList {
-      max-height: 190px;
-      overflow-y: auto;
-      font-family: "Courier New", monospace;
-      font-size: 12px;
-    }
-
-    .review-row,
-    .history-row {
-      padding: 6px 7px;
-      border-bottom: 1px solid #ffffff18;
-    }
-
-    .selected-step {
-      background: #536c42;
-      color: #fff;
-      border-radius: 4px;
-    }
-
-    .hidden-panel {
-      display: none;
-    }
-
-    .panel button {
-      margin-top: 8px;
-    }
-
-    .footer {
-      margin-top: 15px;
-      text-align: center;
-      color: #bbb;
-      font-size: 10px;
-      line-height: 1.6;
-    }
-
-    .footer strong {
-      color: #fff;
-    }
-
-    @media (max-width: 360px) {
-      .calculator { padding: 12px; }
-      .key { min-height: 47px; }
-      .keypad { gap: 7px; }
-    }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
+
   <main class="calculator">
-    <div class="brand">
-      <strong>BIDYUT</strong>
-      <small>1000 STEP CALCULATOR</small>
-    </div>
 
-    <section class="lcd" aria-label="Calculator display">
-      <div class="lcd-top">
-        <span id="memoryIndicator"></span>
-        <span id="displayMode">1000</span>
-        <span id="serialNumber">0001</span>
+    <!-- BRANDING -->
+    <header class="top">
+
+      <div class="brand">
+        BIDYUT
       </div>
-      <div id="expressionDisplay"></div>
-      <div id="mainDisplay">0</div>
-      <div id="displayMessage"></div>
-    </section>
 
-    <div class="settings">
-      <select id="languageSelect" aria-label="Calculator language">
-        <option value="en">ENGLISH</option>
-        <option value="hi">हिन्दी</option>
-        <option value="as">অসমীয়া</option>
-      </select>
-      <button id="soundToggle" type="button">SOUND ON</button>
-      <button id="voiceToggle" type="button">VOICE ON</button>
-    </div>
+      <div class="solar-panel"></div>
 
-    <section class="keypad">
-      <button class="key function" data-action="memoryClear">MC</button>
-      <button class="key function" data-action="memoryRecall">MR</button>
-      <button class="key function" data-action="memoryAdd">M+</button>
-      <button class="key function" data-action="memorySubtract">M−</button>
-
-      <button class="key clear" data-action="allClear">AC</button>
-      <button class="key clear" data-action="clearEntry">C</button>
-      <button class="key function" data-action="backspace">⌫</button>
-      <button class="key operator" data-action="divide">÷</button>
-
-      <button class="key" data-value="7">7</button>
-      <button class="key" data-value="8">8</button>
-      <button class="key" data-value="9">9</button>
-      <button class="key operator" data-action="multiply">×</button>
-
-      <button class="key" data-value="4">4</button>
-      <button class="key" data-value="5">5</button>
-      <button class="key" data-value="6">6</button>
-      <button class="key operator" data-action="subtract">−</button>
-
-      <button class="key" data-value="1">1</button>
-      <button class="key" data-value="2">2</button>
-      <button class="key" data-value="3">3</button>
-      <button class="key operator" data-action="add">+</button>
-
-      <button class="key function" data-action="sign">+/−</button>
-      <button class="key" data-value="0">0</button>
-      <button class="key" data-value=".">.</button>
-      <button class="key equals" data-action="equals">=</button>
-
-      <button class="key function" data-action="percent">%</button>
-      <button class="key function" data-action="sqrt">√</button>
-      <button class="key function" id="taxRate">TAX RATE</button>
-      <button class="key function" data-action="taxPlus">TAX+</button>
-
-      <button class="key function" data-action="taxMinus">TAX−</button>
-      <button class="key function" id="markup" data-action="markup">MARKUP</button>
-      <button class="key function" id="displayToggle">DISP</button>
-      <button class="key function" id="reviewButton">REVIEW</button>
-    </section>
-
-    <div class="utility-row">
-      <button id="gotoButton" type="button">GO TO</button>
-      <button id="autoReviewButton" type="button">AUTO REVIEW</button>
-      <button id="correctButton" type="button">CORRECT</button>
-    </div>
-
-    <div class="review-controls">
-      <button id="previousStepButton" type="button">◀ PREVIOUS</button>
-      <button id="nextStepButton" type="button">NEXT ▶</button>
-      <button id="editStepButton" type="button">EDIT STEP</button>
-    </div>
-
-    <section id="stepReviewPanel" class="review-panel hidden-panel">
-      <h3>NUMBER REVIEW</h3>
-      <div class="review-info">
-        <span id="currentStepLabel">SERIAL 0001</span>
-        <span id="stepCount">1 / 1</span>
+      <div class="model">
+        <strong>BC-120D</strong>
+        <span>TWO WAY POWER</span>
       </div>
-      <div id="stepList"></div>
-      <button id="closeReviewButton" type="button">CLOSE REVIEW</button>
+
+    </header>
+
+
+    <!-- LCD DISPLAY -->
+    <section class="screen-area">
+
+      <div class="screen">
+
+        <div class="screen-status">
+          <span id="displayMode">1000</span>
+          <span id="memoryIndicator"></span>
+          <span id="angleMode">REV</span>
+        </div>
+
+        <div id="expressionDisplay" class="expression"></div>
+
+        <!-- STEP SERIAL NUMBER -->
+        <div id="serialNumber" class="serial-number">
+          0001
+        </div>
+
+        <!-- MAIN NUMBER DISPLAY -->
+        <div id="mainDisplay" class="main-display">
+          0
+        </div>
+
+        <div id="displayMessage" class="display-message"></div>
+
+      </div>
+
     </section>
 
-    <section id="historyPanel" class="panel">
-      <h3>CALCULATION HISTORY</h3>
-      <div id="historyList"></div>
-      <button id="clearHistoryButton" type="button">CLEAR HISTORY</button>
+
+    <!-- FUNCTION KEYS -->
+    <section class="function-keys">
+
+      <button
+        class="key small-key"
+        id="displayToggle"
+        type="button">
+        DISP
+      </button>
+
+      <button
+        class="key small-key"
+        id="gotoButton"
+        type="button">
+        GO TO
+      </button>
+
+      <button
+        class="key small-key"
+        id="autoReviewButton"
+        type="button">
+        AUTO<br>REVIEW
+      </button>
+
+      <button
+        class="key small-key"
+        id="correctButton"
+        type="button">
+        CORRECT
+      </button>
+
+      <!-- SOUND CONTROL -->
+      <button
+        class="key small-key"
+        id="soundToggle"
+        type="button">
+        SOUND ON
+      </button>
+
+      <div class="review-label">
+        1000 STEPS CHECK
+      </div>
+
+      <button
+        class="key small-key arrow-key"
+        id="previousStepButton"
+        type="button"
+        aria-label="Previous calculation step">
+        △
+      </button>
+
+      <button
+        class="key small-key arrow-key"
+        id="nextStepButton"
+        type="button"
+        aria-label="Next calculation step">
+        ▽
+      </button>
+
+
+      <!-- TAX AND OTHER FUNCTIONS -->
+      <button
+        class="key function-key"
+        id="taxRate"
+        type="button">
+        TAX RATE
+      </button>
+
+      <button
+        class="key function-key"
+        id="taxPlus"
+        data-action="taxPlus"
+        type="button">
+        TAX+
+      </button>
+
+      <button
+        class="key function-key"
+        id="taxMinus"
+        data-action="taxMinus"
+        type="button">
+        TAX−
+      </button>
+
+      <button
+        class="key function-key"
+        data-action="percent"
+        type="button">
+        %
+      </button>
+
+      <button
+        class="key function-key"
+        data-action="sqrt"
+        type="button">
+        √
+      </button>
+
+      <button
+        class="key function-key"
+        id="reviewButton"
+        type="button">
+        ▶
+      </button>
+
+      <button
+        class="key function-key"
+        id="markup"
+        data-action="markup"
+        type="button">
+        MU
+      </button>
+
     </section>
 
-    <footer class="footer">
-      <div>BIDYUT CALCULATOR</div>
-      <div>Smart Solutions • Simplifying Everyday Life</div>
-      <div>Created by <strong>Bidyut Kalita</strong></div>
-      <div>© BIDYUTSCREATIONS</div>
+
+    <!-- MAIN NUMBER KEYPAD -->
+    <section class="number-pad">
+
+      <!-- ROW 1 -->
+      <button
+        class="key sign-key"
+        data-action="sign"
+        type="button">
+        +/−
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="7"
+        type="button">
+        7
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="8"
+        type="button">
+        8
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="9"
+        type="button">
+        9
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="multiply"
+        type="button">
+        ×
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="divide"
+        type="button">
+        ÷
+      </button>
+
+
+      <!-- ROW 2 -->
+      <button
+        class="key clear-key"
+        data-action="clearEntry"
+        type="button">
+        C
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="4"
+        type="button">
+        4
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="5"
+        type="button">
+        5
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="6"
+        type="button">
+        6
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="subtract"
+        type="button">
+        −
+      </button>
+
+      <button
+        class="key memory-key"
+        id="memoryRecall"
+        data-action="memoryRecall"
+        type="button">
+        MRC
+      </button>
+
+
+      <!-- ROW 3 -->
+      <button
+        class="key all-clear-key"
+        data-action="allClear"
+        type="button">
+        AC
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="1"
+        type="button">
+        1
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="2"
+        type="button">
+        2
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="3"
+        type="button">
+        3
+      </button>
+
+      <button
+        class="key operator-key plus-key"
+        data-action="add"
+        type="button">
+        +
+      </button>
+
+      <button
+        class="key memory-key"
+        id="memorySubtract"
+        data-action="memorySubtract"
+        type="button">
+        M−
+      </button>
+
+
+      <!-- ROW 4 -->
+      <button
+        class="key number-key zero-key"
+        data-value="0"
+        type="button">
+        0
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="00"
+        type="button">
+        00
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="."
+        type="button">
+        .
+      </button>
+
+      <button
+        class="key equals-key"
+        data-action="equals"
+        type="button">
+        =
+      </button>
+
+      <button
+        class="key memory-key memory-plus"
+        id="memoryAdd"
+        data-action="memoryAdd"
+        type="button">
+        M+
+      </button>
+
+    </section>
+
+
+    <!-- CALCULATOR BRAND FOOTER -->
+    <footer class="calculator-footer">
+      BIDYUT CALCULATOR
     </footer>
+
+
+    <!-- STEP REVIEW PANEL -->
+    <section
+      id="stepReviewPanel"
+      class="hidden-panel"
+      aria-label="Calculation step review">
+
+      <div class="panel-heading">
+        STEP REVIEW
+      </div>
+
+      <div id="stepCount">
+        0 / 1000
+      </div>
+
+      <div id="currentStepLabel"></div>
+
+      <div id="stepList"></div>
+
+      <button
+        id="editStepButton"
+        class="key"
+        type="button">
+        CORRECT
+      </button>
+
+      <button
+        id="closeReviewButton"
+        class="key"
+        type="button">
+        CLOSE
+      </button>
+
+    </section>
+
+
+    <!-- HISTORY COMPATIBILITY -->
+    <section id="historyPanel" class="hidden-panel">
+
+      <div id="historyList"></div>
+
+      <button
+        id="clearHistoryButton"
+        type="button">
+        CLEAR
+      </button>
+
+    </section>
+
+
+    <!-- LANGUAGE COMPATIBILITY -->
+    <select
+      id="languageSelect"
+      class="hidden-control"
+      aria-label="Select language">
+
+      <option value="en">English</option>
+      <option value="as">অসমীয়া</option>
+      <option value="hi">हिन्दी</option>
+
+    </select>
+
+
+    <!-- THEME COMPATIBILITY -->
+    <button
+      id="themeToggle"
+      class="hidden-control"
+      type="button"
+      aria-label="Change theme">
+    </button>
+
   </main>
 
+
+  <!-- JAVASCRIPT FILES -->
+  <script src="translations.js"></script>
   <script src="script.js"></script>
+
 </body>
 </html>
