@@ -1,0 +1,22 @@
+
+{
+  "id": "./",
+  "name": "BIDYUT CALCULATOR",
+  "short_name": "BIDYUT CALC",
+  "description": "A smart, scientific calculator by BIDYUTSCREATIONS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#25282b",
+  "theme_color": "#25282b",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
