@@ -9,6 +9,12 @@
   <meta name="description"
     content="BIDYUT CALCULATOR - A desktop-style calculator with tax, memory, and 1000-step check and correct functionality.">
 
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#25282b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BIDYUT CALC">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+
   <title>BIDYUT CALCULATOR</title>
 
   <link rel="stylesheet" href="style.css">
@@ -440,6 +446,17 @@
   <!-- JAVASCRIPT FILES -->
   <script src="translations.js"></script>
   <script src="script.js"></script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .catch(error => {
+        console.error("Service worker registration failed:", error);
+      });
+  });
+}
+</script>
 
 </body>
 </html>
