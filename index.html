@@ -5,121 +5,441 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#34343e">
+
+  <meta name="description"
+    content="BIDYUT CALCULATOR - A desktop-style calculator with tax, memory, and 1000-step check and correct functionality.">
+
   <title>BIDYUT CALCULATOR</title>
+
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
   <main class="calculator">
 
+    <!-- BRANDING -->
     <header class="top">
-      <div class="brand">BIDYUT</div>
+
+      <div class="brand">
+        BIDYUT
+      </div>
+
       <div class="solar-panel"></div>
+
       <div class="model">
         <strong>BC-120D</strong>
         <span>TWO WAY POWER</span>
       </div>
+
     </header>
 
+
+    <!-- LCD DISPLAY -->
     <section class="screen-area">
+
       <div class="screen">
+
         <div class="screen-status">
-          <span id="displayMode">150</span>
-          <span id="memoryIndicator">M</span>
+          <span id="displayMode">1000</span>
+          <span id="memoryIndicator"></span>
           <span id="angleMode">REV</span>
         </div>
+
         <div id="expressionDisplay" class="expression"></div>
-        <div id="mainDisplay" class="main-display">0</div>
+
+        <!-- STEP SERIAL NUMBER -->
+        <div id="serialNumber" class="serial-number">
+          0001
+        </div>
+
+        <!-- MAIN NUMBER DISPLAY -->
+        <div id="mainDisplay" class="main-display">
+          0
+        </div>
+
         <div id="displayMessage" class="display-message"></div>
+
       </div>
+
     </section>
 
+
+    <!-- FUNCTION KEYS -->
     <section class="function-keys">
 
-      <button class="key small-key" id="displayToggle">DISP</button>
-      <button class="key small-key" id="gotoButton">GO TO</button>
-      <button class="key small-key" id="autoReviewButton">
+      <button
+        class="key small-key"
+        id="displayToggle"
+        type="button">
+        DISP
+      </button>
+
+      <button
+        class="key small-key"
+        id="gotoButton"
+        type="button">
+        GO TO
+      </button>
+
+      <button
+        class="key small-key"
+        id="autoReviewButton"
+        type="button">
         AUTO<br>REVIEW
       </button>
-      <button class="key small-key" id="correctButton">CORRECT</button>
 
-      <div class="review-label">1000 STEPS CHECK</div>
+      <button
+        class="key small-key"
+        id="correctButton"
+        type="button">
+        CORRECT
+      </button>
 
-      <button class="key small-key arrow-key" id="previousStepButton">△</button>
-      <button class="key small-key arrow-key" id="nextStepButton">▽</button>
+      <!-- SOUND CONTROL -->
+      <button
+        class="key small-key"
+        id="soundToggle"
+        type="button">
+        SOUND ON
+      </button>
 
-      <button class="key function-key" id="taxRate">TAX RATE</button>
-      <button class="key function-key" id="taxPlus" data-action="taxPlus">TAX+</button>
-      <button class="key function-key" id="taxMinus" data-action="taxMinus">TAX−</button>
-      <button class="key function-key" data-action="percent">%</button>
-      <button class="key function-key" data-action="sqrt">√</button>
-      <button class="key function-key" id="reviewButton">▶</button>
-      <button class="key function-key" id="markup" data-action="markup">MU</button>
+      <div class="review-label">
+        1000 STEPS CHECK
+      </div>
+
+      <button
+        class="key small-key arrow-key"
+        id="previousStepButton"
+        type="button"
+        aria-label="Previous calculation step">
+        △
+      </button>
+
+      <button
+        class="key small-key arrow-key"
+        id="nextStepButton"
+        type="button"
+        aria-label="Next calculation step">
+        ▽
+      </button>
+
+
+      <!-- TAX AND OTHER FUNCTIONS -->
+      <button
+        class="key function-key"
+        id="taxRate"
+        type="button">
+        TAX RATE
+      </button>
+
+      <button
+        class="key function-key"
+        id="taxPlus"
+        data-action="taxPlus"
+        type="button">
+        TAX+
+      </button>
+
+      <button
+        class="key function-key"
+        id="taxMinus"
+        data-action="taxMinus"
+        type="button">
+        TAX−
+      </button>
+
+      <button
+        class="key function-key"
+        data-action="percent"
+        type="button">
+        %
+      </button>
+
+      <button
+        class="key function-key"
+        data-action="sqrt"
+        type="button">
+        √
+      </button>
+
+      <button
+        class="key function-key"
+        id="reviewButton"
+        type="button">
+        ▶
+      </button>
+
+      <button
+        class="key function-key"
+        id="markup"
+        data-action="markup"
+        type="button">
+        MU
+      </button>
 
     </section>
 
+
+    <!-- MAIN NUMBER KEYPAD -->
     <section class="number-pad">
 
-      <button class="key sign-key" data-action="sign">+/−</button>
-      <button class="key number-key" data-value="7">7</button>
-      <button class="key number-key" data-value="8">8</button>
-      <button class="key number-key" data-value="9">9</button>
-      <button class="key operator-key" data-action="multiply">×</button>
-      <button class="key operator-key" data-action="divide">÷</button>
+      <!-- ROW 1 -->
+      <button
+        class="key sign-key"
+        data-action="sign"
+        type="button">
+        +/−
+      </button>
 
-      <button class="key clear-key" data-action="clearEntry">C</button>
-      <button class="key number-key" data-value="4">4</button>
-      <button class="key number-key" data-value="5">5</button>
-      <button class="key number-key" data-value="6">6</button>
-      <button class="key operator-key" data-action="subtract">−</button>
-      <button class="key memory-key" id="memoryRecall" data-action="memoryRecall">MRC</button>
+      <button
+        class="key number-key"
+        data-value="7"
+        type="button">
+        7
+      </button>
 
-      <button class="key all-clear-key" data-action="allClear">AC</button>
-      <button class="key number-key" data-value="1">1</button>
-      <button class="key number-key" data-value="2">2</button>
-      <button class="key number-key" data-value="3">3</button>
-      <button class="key operator-key plus-key" data-action="add">+</button>
-      <button class="key memory-key" id="memorySubtract" data-action="memorySubtract">M−</button>
+      <button
+        class="key number-key"
+        data-value="8"
+        type="button">
+        8
+      </button>
 
-      <button class="key number-key zero-key" data-value="0">0</button>
-      <button class="key number-key" data-value="00">00</button>
-      <button class="key number-key" data-value=".">.</button>
-      <button class="key equals-key" data-action="equals">=</button>
-      <button class="key memory-key memory-plus" id="memoryAdd" data-action="memoryAdd">M+</button>
+      <button
+        class="key number-key"
+        data-value="9"
+        type="button">
+        9
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="multiply"
+        type="button">
+        ×
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="divide"
+        type="button">
+        ÷
+      </button>
+
+
+      <!-- ROW 2 -->
+      <button
+        class="key clear-key"
+        data-action="clearEntry"
+        type="button">
+        C
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="4"
+        type="button">
+        4
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="5"
+        type="button">
+        5
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="6"
+        type="button">
+        6
+      </button>
+
+      <button
+        class="key operator-key"
+        data-action="subtract"
+        type="button">
+        −
+      </button>
+
+      <button
+        class="key memory-key"
+        id="memoryRecall"
+        data-action="memoryRecall"
+        type="button">
+        MRC
+      </button>
+
+
+      <!-- ROW 3 -->
+      <button
+        class="key all-clear-key"
+        data-action="allClear"
+        type="button">
+        AC
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="1"
+        type="button">
+        1
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="2"
+        type="button">
+        2
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="3"
+        type="button">
+        3
+      </button>
+
+      <button
+        class="key operator-key plus-key"
+        data-action="add"
+        type="button">
+        +
+      </button>
+
+      <button
+        class="key memory-key"
+        id="memorySubtract"
+        data-action="memorySubtract"
+        type="button">
+        M−
+      </button>
+
+
+      <!-- ROW 4 -->
+      <button
+        class="key number-key zero-key"
+        data-value="0"
+        type="button">
+        0
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="00"
+        type="button">
+        00
+      </button>
+
+      <button
+        class="key number-key"
+        data-value="."
+        type="button">
+        .
+      </button>
+
+      <button
+        class="key equals-key"
+        data-action="equals"
+        type="button">
+        =
+      </button>
+
+      <button
+        class="key memory-key memory-plus"
+        id="memoryAdd"
+        data-action="memoryAdd"
+        type="button">
+        M+
+      </button>
 
     </section>
 
-    <div class="calculator-footer">
+
+    <!-- CALCULATOR BRAND FOOTER -->
+    <footer class="calculator-footer">
       BIDYUT CALCULATOR
-    </div>
+    </footer>
 
-    <!-- Review interface, hidden until opened -->
-    <section id="stepReviewPanel" class="hidden-panel">
-      <div class="panel-heading">STEP REVIEW</div>
-      <div id="stepCount">0 / 1000</div>
+
+    <!-- STEP REVIEW PANEL -->
+    <section
+      id="stepReviewPanel"
+      class="hidden-panel"
+      aria-label="Calculation step review">
+
+      <div class="panel-heading">
+        STEP REVIEW
+      </div>
+
+      <div id="stepCount">
+        0 / 1000
+      </div>
+
       <div id="currentStepLabel"></div>
+
       <div id="stepList"></div>
-      <button id="editStepButton" class="key">CORRECT</button>
-      <button id="closeReviewButton" class="key">CLOSE</button>
+
+      <button
+        id="editStepButton"
+        class="key"
+        type="button">
+        CORRECT
+      </button>
+
+      <button
+        id="closeReviewButton"
+        class="key"
+        type="button">
+        CLOSE
+      </button>
+
     </section>
 
-    <!-- Compatibility elements for the existing calculator script -->
+
+    <!-- HISTORY COMPATIBILITY -->
     <section id="historyPanel" class="hidden-panel">
+
       <div id="historyList"></div>
-      <button id="clearHistoryButton">CLEAR</button>
+
+      <button
+        id="clearHistoryButton"
+        type="button">
+        CLEAR
+      </button>
+
     </section>
 
-    <select id="languageSelect" class="hidden-control">
+
+    <!-- LANGUAGE COMPATIBILITY -->
+    <select
+      id="languageSelect"
+      class="hidden-control"
+      aria-label="Select language">
+
       <option value="en">English</option>
       <option value="as">অসমীয়া</option>
       <option value="hi">हिन्दी</option>
+
     </select>
 
-    <button id="themeToggle" class="hidden-control"></button>
+
+    <!-- THEME COMPATIBILITY -->
+    <button
+      id="themeToggle"
+      class="hidden-control"
+      type="button"
+      aria-label="Change theme">
+    </button>
 
   </main>
 
+
+  <!-- JAVASCRIPT FILES -->
   <script src="translations.js"></script>
   <script src="script.js"></script>
+
 </body>
 </html>
