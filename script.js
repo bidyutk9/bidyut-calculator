@@ -1,1850 +1,730 @@
 
-/* =========================================================
+/* ==========================================
    BIDYUT CALCULATOR
-   Main Calculation Engine
-   Created by Bidyut Kalita
-   BIDYUTSCREATIONS
+   Casio-style calculation and step review
+   ========================================== */
 
-   Features:
-   - Basic and scientific calculations
-   - 1000-step review
-   - Auto review
-   - Correction and recalculation
-   - Calculation history
-   - Keyboard support
-   - Memory functions
-   - Assamese, Hindi and English
-   - Dark and light themes
-========================================================= */
-
-"use strict";
-
-
-/* =========================================================
-   1. ELEMENTS AND APPLICATION STATE
-========================================================= */
-
-const $ = id => document.getElementById(id);
+const $ = (id) => document.getElementById(id);
 
 const display = $("mainDisplay");
 const expressionDisplay = $("expressionDisplay");
 const displayMessage = $("displayMessage");
-
-const stepList = $("stepList");
-const historyList = $("historyList");
+const memoryIndicator = $("memoryIndicator");
 
 const MAX_STEPS = 1000;
-const MAX_HISTORY = 500;
 
-let expression = "";
-let lastAnswer = 0;
-let memory = 0;
-let hasMemory = false;
+let entry = "0";
+let entryReady = true;
+let operands = [];
+let operators = [];
+let justEvaluated = false;
 
-let angleMode = "DEG";
-let taxRate = 18;
+let memory = Number(localStorage.getItem("bidyutMemory") || 0);
+let taxRate = Number(localStorage.getItem("bidyutTaxRate") || 0);
 
-let steps = [];
-let history = [];
+let reviewRecords = JSON.parse(
+  localStorage.getItem("bidyutReviewRecords") || "[]"
+);
 
-let selectedStep = -1;
+let history = JSON.parse(
+  localStorage.getItem("bidyutHistory") || "[]"
+);
+
 let reviewIndex = 0;
-let reviewTimer = null;
+let currentReview = null;
 
-let justCalculated = false;
-let currentError = false;
+let lastOperator = null;
+let lastOperand = null;
 
-let currentLanguage = "en";
-
-
-/* =========================================================
-   2. STORAGE HELPERS
-========================================================= */
-
-function saveData(key, value) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch (error) {
-        console.warn("Could not save data:", error);
-    }
-}
-
-function loadData(key, fallback) {
-    try {
-        const stored = localStorage.getItem(key);
-
-        return stored === null
-            ? fallback
-            : JSON.parse(stored);
-
-    } catch (error) {
-        console.warn("Could not load data:", error);
-        return fallback;
-    }
-}
-
-function saveSteps() {
-    saveData("bidyutCalculatorSteps", steps.slice(-MAX_STEPS));
-}
-
-function saveHistory() {
-    saveData("bidyutCalculatorHistory", history.slice(0, MAX_HISTORY));
-}
-
-
-/* =========================================================
-   3. TRANSLATION HELPERS
-========================================================= */
-
-function t(key) {
-    if (typeof window.getTranslation === "function") {
-        return window.getTranslation(currentLanguage, key);
-    }
-
-    return key;
-}
-
-function setMessage(key) {
-    if (displayMessage) {
-        displayMessage.textContent = t(key);
-    }
-}
-
-
-/* =========================================================
-   4. NUMBER FORMATTING
-========================================================= */
-
-function formatNumber(number) {
-
-    if (!Number.isFinite(number)) {
-        return String(number);
-    }
-
-    if (Object.is(number, -0)) {
-        number = 0;
-    }
-
-    return Number(number.toPrecision(12)).toString();
-
-}
-
-function showResult(number) {
-
-    display.textContent = formatNumber(number);
-
-    lastAnswer = number;
-
-    currentError = false;
-
-}
-
-
-/* =========================================================
-   5. MATHEMATICAL EXPRESSION PARSER
-
-   Supported:
-   + - * / ^ %
-   Parentheses
-   sin, cos, tan
-   log, ln
-   sqrt, abs
-   pi, Ans
-   Factorial
-========================================================= */
-
-function tokenize(input) {
-
-    const tokens = [];
-
-    const source = input
-        .replace(/×/g, "*")
-        .replace(/÷/g, "/")
-        .replace(/−/g, "-")
-        .replace(/\s+/g, "");
-
-    const pattern =
-        /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|(?:\d+(?:\.\d*)?|\.\d+)e[+-]?\d+|Ans\b|pi\b|sqrt\b|sin\b|cos\b|tan\b|log\b|ln\b|abs\b|[()+\-*/^%!]/gi;
-
-    let position = 0;
-    let match;
-
-    while ((match = pattern.exec(source)) !== null) {
-
-        if (match.index !== position) {
-            throw new Error("Invalid expression");
-        }
-
-        tokens.push(match[0]);
-        position = pattern.lastIndex;
-
-    }
-
-    if (position !== source.length) {
-        throw new Error("Invalid expression");
-    }
-
-    return tokens;
-
-}
-
-
-function calculateExpression(input, answerValue = lastAnswer) {
-
-    const tokens = tokenize(input);
-
-    if (!tokens.length) {
-        throw new Error("Empty expression");
-    }
-
-    let position = 0;
-
-    function peek() {
-        return tokens[position];
-    }
-
-    function consume() {
-        return tokens[position++];
-    }
-
-    function match(value) {
-
-        if (peek() === value) {
-            position++;
-            return true;
-        }
-
-        return false;
-    }
-
-    function factorial(value) {
-
-        if (
-            !Number.isInteger(value) ||
-            value < 0 ||
-            value > 170
-        ) {
-            throw new Error("Invalid factorial");
-        }
-
-        let result = 1;
-
-        for (let i = 2; i <= value; i++) {
-            result *= i;
-        }
-
-        return result;
-
-    }
-
-
-    function primary() {
-
-        const token = consume();
-
-        if (token === undefined) {
-            throw new Error("Incomplete expression");
-        }
-
-        if (token === "(") {
-
-            const result = addSubtract();
-
-            if (!match(")")) {
-                throw new Error("Missing closing bracket");
-            }
-
-            return result;
-
-        }
-
-        if (token === "pi" || token.toLowerCase() === "pi") {
-            return Math.PI;
-        }
-
-        if (token === "Ans" || token.toLowerCase() === "ans") {
-            return answerValue;
-        }
-
-        if (/^\d/.test(token) || /^\.\d/.test(token)) {
-
-            const number = Number(token);
-
-            if (!Number.isFinite(number)) {
-                throw new Error("Invalid number");
-            }
-
-            return number;
-
-        }
-
-        const functionName = token.toLowerCase();
-
-        if (
-            ["sin", "cos", "tan", "log", "ln", "sqrt", "abs"]
-                .includes(functionName)
-        ) {
-
-            const value = primary();
-
-            switch (functionName) {
-
-                case "sin":
-                    return Math.sin(toRadians(value));
-
-                case "cos":
-                    return Math.cos(toRadians(value));
-
-                case "tan":
-                    if (
-                        Math.abs(Math.cos(toRadians(value))) < 1e-12
-                    ) {
-                        throw new Error("Invalid tangent");
-                    }
-
-                    return Math.tan(toRadians(value));
-
-                case "log":
-                    if (value <= 0) {
-                        throw new Error("Invalid logarithm");
-                    }
-
-                    return Math.log10(value);
-
-                case "ln":
-                    if (value <= 0) {
-                        throw new Error("Invalid logarithm");
-                    }
-
-                    return Math.log(value);
-
-                case "sqrt":
-                    if (value < 0) {
-                        throw new Error("Invalid square root");
-                    }
-
-                    return Math.sqrt(value);
-
-                case "abs":
-                    return Math.abs(value);
-
-            }
-
-        }
-
-        throw new Error("Invalid expression");
-
-    }
-
-
-    function postfix() {
-
-        let value = primary();
-
-        while (true) {
-
-            if (match("%")) {
-                value /= 100;
-                continue;
-            }
-
-            if (match("!")) {
-                value = factorial(value);
-                continue;
-            }
-
-            break;
-
-        }
-
-        return value;
-
-    }
-
-
-    function power() {
-
-        let value = postfix();
-
-        if (match("^")) {
-            value = Math.pow(value, unary());
-        }
-
-        return value;
-
-    }
-
-
-    function unary() {
-
-        if (match("+")) {
-            return unary();
-        }
-
-        if (match("-")) {
-            return -unary();
-        }
-
-        return power();
-
-    }
-
-
-    function multiplyDivide() {
-
-        let value = unary();
-
-        while (true) {
-
-            if (match("*")) {
-                value *= unary();
-            }
-
-            else if (match("/")) {
-
-                const divisor = unary();
-
-                if (divisor === 0) {
-                    throw new Error("Division by zero");
-                }
-
-                value /= divisor;
-
-            }
-
-            else {
-                break;
-            }
-
-        }
-
-        return value;
-
-    }
-
-
-    function addSubtract() {
-
-        let value = multiplyDivide();
-
-        while (true) {
-
-            if (match("+")) {
-                value += multiplyDivide();
-            }
-
-            else if (match("-")) {
-                value -= multiplyDivide();
-            }
-
-            else {
-                break;
-            }
-
-        }
-
-        return value;
-
-    }
-
-
-    const result = addSubtract();
-
-    if (position !== tokens.length) {
-        throw new Error("Invalid expression");
-    }
-
-    if (!Number.isFinite(result)) {
-        throw new Error("Number too large");
-    }
-
-    return result;
-
-}
-
-
-function toRadians(value) {
-    return angleMode === "DEG"
-        ? value * Math.PI / 180
-        : value;
-}
-
-
-/* =========================================================
-   6. DISPLAY HELPERS
-========================================================= */
-
-function updateExpression() {
-    expressionDisplay.textContent = expression;
-}
+/* ---------- DISPLAY ---------- */
 
 function updateDisplay() {
-
-    if (currentError) {
-        return;
-    }
-
-    display.textContent = expression || "0";
-
-    updateExpression();
-
+  display.textContent = formatNumber(entry);
+  expressionDisplay.textContent = "";
+  memoryIndicator.textContent = memory !== 0 ? "M" : "";
+  $("displayMode").textContent = "1000";
 }
 
-function showError(error) {
+function formatNumber(value) {
+  if (!Number.isFinite(Number(value))) return "Error";
 
-    currentError = true;
+  let number = Number(value);
 
-    const message = error.message || "";
+  if (Object.is(number, -0)) number = 0;
 
-    if (message.toLowerCase().includes("zero")) {
-        display.textContent = t("divisionByZero");
-    }
-
-    else if (message.toLowerCase().includes("factorial")) {
-        display.textContent = t("factorialError");
-    }
-
-    else {
-        display.textContent = t("invalidExpression");
-    }
-
-    setMessage("calculationError");
-
+  return Number(number.toPrecision(12)).toString();
 }
 
-
-/* =========================================================
-   7. INPUT HELPERS
-========================================================= */
-
-function appendValue(value) {
-
-    if (currentError) {
-        clearAll();
-    }
-
-    if (justCalculated) {
-
-        if (/^[0-9.]$/.test(value)) {
-            expression = "";
-        }
-
-        justCalculated = false;
-
-    }
-
-    if (value === ".") {
-
-        const currentNumber = expression
-            .split(/[+\-*/^()%]/)
-            .pop();
-
-        if (currentNumber.includes(".")) {
-            return;
-        }
-
-        if (currentNumber === "") {
-            expression += "0";
-        }
-
-    }
-
-    expression += value;
-
-    updateDisplay();
-
+function showMessage(message = "") {
+  displayMessage.textContent = message;
 }
 
-
-function appendOperator(operator) {
-
-    if (currentError) {
-        clearAll();
-    }
-
-    if (justCalculated) {
-        justCalculated = false;
-    }
-
-    if (!expression) {
-
-        if (operator === "-") {
-            expression = "-";
-            updateDisplay();
-        }
-
-        return;
-
-    }
-
-    const last = expression.slice(-1);
-
-    if (/[+\-*/^]/.test(last)) {
-
-        if (operator === "-" && last !== "-") {
-            expression += operator;
-        }
-
-        else {
-            expression = expression.slice(0, -1) + operator;
-        }
-
-    }
-
-    else {
-        expression += operator;
-    }
-
-    updateDisplay();
-
+function setEntry(value) {
+  entry = String(value);
+  entryReady = true;
+  updateDisplay();
 }
 
+/* ---------- NUMBER INPUT ---------- */
+
+function inputDigit(digit) {
+  if (justEvaluated) {
+    operands = [];
+    operators = [];
+    justEvaluated = false;
+    entry = "0";
+  }
+
+  if (!entryReady) {
+    entry = digit === "." ? "0." : digit;
+    entryReady = true;
+  } else if (digit === ".") {
+    if (!entry.includes(".")) entry += ".";
+  } else {
+    entry = entry === "0" ? digit : entry + digit;
+  }
+
+  if (entry.length > 15) return;
+
+  showMessage();
+  updateDisplay();
+}
 
 function clearEntry() {
+  entry = "0";
+  entryReady = true;
+  showMessage();
+  updateDisplay();
+}
 
-    if (currentError) {
-        clearAll();
-        return;
+function allClear() {
+  entry = "0";
+  entryReady = true;
+  operands = [];
+  operators = [];
+  justEvaluated = false;
+  lastOperator = null;
+  lastOperand = null;
+  showMessage();
+  updateDisplay();
+}
+
+function backspace() {
+  if (!entryReady || justEvaluated) return;
+
+  entry = entry.length > 1 ? entry.slice(0, -1) : "0";
+
+  if (entry === "-") entry = "0";
+
+  updateDisplay();
+}
+
+function changeSign() {
+  if (Number(entry) !== 0) {
+    entry = String(-Number(entry));
+  }
+  updateDisplay();
+}
+
+/* ---------- BASIC OPERATIONS ---------- */
+
+function calculate(a, operator, b) {
+  switch (operator) {
+    case "add": return a + b;
+    case "subtract": return a - b;
+    case "multiply": return a * b;
+    case "divide":
+      if (b === 0) throw new Error("Cannot divide by zero");
+      return a / b;
+    default: return b;
+  }
+}
+
+function chooseOperator(operator) {
+  try {
+    if (justEvaluated) {
+      operands = [Number(entry)];
+      operators = [operator];
+      justEvaluated = false;
+      entryReady = false;
+      showMessage();
+      return;
     }
 
-    expression = expression.slice(0, -1);
+    if (!entryReady && operators.length) {
+      operators[operators.length - 1] = operator;
+      return;
+    }
 
-    justCalculated = false;
+    operands.push(Number(entry));
+    operators.push(operator);
 
+    entryReady = false;
+    showMessage();
+  } catch (error) {
+    showMessage(error.message);
+  }
+}
+
+function evaluateSequence(values, ops) {
+  if (!values.length) return 0;
+
+  let result = values[0];
+
+  for (let i = 0; i < ops.length; i++) {
+    result = calculate(result, ops[i], values[i + 1]);
+  }
+
+  return result;
+}
+
+function pressEquals() {
+  try {
+    if (justEvaluated && lastOperator !== null) {
+      const previous = Number(entry);
+      const result = calculate(previous, lastOperator, lastOperand);
+
+      const repeatedRecord = {
+        operands: [previous, lastOperand],
+        operators: [lastOperator],
+        steps: [previous, lastOperand, result],
+        result,
+        date: new Date().toISOString()
+      };
+
+      saveCalculation(repeatedRecord);
+      setEntry(result);
+      return;
+    }
+
+    if (!operators.length) return;
+
+    if (entryReady) {
+      operands.push(Number(entry));
+    } else {
+      operands.push(operands[operands.length - 1]);
+    }
+
+    const result = evaluateSequence(operands, operators);
+
+    if (!Number.isFinite(result)) {
+      throw new Error("Math error");
+    }
+
+    const record = {
+      operands: [...operands],
+      operators: [...operators],
+      steps: [...operands, result],
+      result,
+      date: new Date().toISOString()
+    };
+
+    lastOperator = operators[operators.length - 1];
+    lastOperand = operands[operands.length - 1];
+
+    saveCalculation(record);
+
+    setEntry(result);
+
+    operands = [];
+    operators = [];
+    justEvaluated = true;
+
+  } catch (error) {
+    entry = "0";
     updateDisplay();
-
+    showMessage(error.message);
+    operands = [];
+    operators = [];
+  }
 }
 
+/* ---------- PERCENTAGE ---------- */
 
-function clearAll() {
+function percentage() {
+  const current = Number(entry);
 
-    expression = "";
+  if (operators.length && operands.length) {
+    const base = operands[operands.length - 1];
+    const op = operators[operators.length - 1];
 
-    justCalculated = false;
-    currentError = false;
+    if (op === "add" || op === "subtract") {
+      entry = String(base * current / 100);
+    } else {
+      entry = String(current / 100);
+    }
+  } else {
+    entry = String(current / 100);
+  }
 
-    display.textContent = "0";
-    expressionDisplay.textContent = "";
-
-    setMessage("welcome");
-
+  entryReady = true;
+  updateDisplay();
 }
 
+/* ---------- SQUARE ROOT ---------- */
 
-function toggleSign() {
+function squareRoot() {
+  const value = Number(entry);
 
-    if (!expression) {
-        expression = "-";
-    }
+  if (value < 0) {
+    showMessage("Math error");
+    return;
+  }
 
-    else if (expression.startsWith("-")) {
-        expression = expression.slice(1);
-    }
-
-    else {
-        expression = "-" + expression;
-    }
-
-    updateDisplay();
-
+  setEntry(Math.sqrt(value));
 }
 
+/* ---------- TAX AND MARKUP ---------- */
 
-/* =========================================================
-   8. BASIC CALCULATION
-========================================================= */
+function setTaxRate() {
+  const rate = prompt("Enter TAX RATE (%):", String(taxRate));
 
-function calculate() {
+  if (rate === null) return;
 
-    if (!expression.trim()) {
-        setMessage("emptyInput");
-        return;
-    }
+  const value = Number(rate);
 
-    try {
+  if (!Number.isFinite(value) || value < 0) {
+    showMessage("Invalid tax rate");
+    return;
+  }
 
-        const input = expression;
-
-        const result = calculateExpression(input, lastAnswer);
-
-        const step = {
-            id: Date.now() + Math.random(),
-            expression: input,
-            result: result,
-            timestamp: new Date().toISOString()
-        };
-
-        steps.push(step);
-
-        if (steps.length > MAX_STEPS) {
-            steps.shift();
-        }
-
-        saveSteps();
-
-        addHistory(input, result);
-
-        expressionDisplay.textContent = input + " =";
-
-        showResult(result);
-
-        expression = formatNumber(result);
-
-        justCalculated = true;
-
-        setMessage("calculationComplete");
-
-        renderSteps();
-
-    }
-
-    catch (error) {
-        showError(error);
-    }
-
+  taxRate = value;
+  localStorage.setItem("bidyutTaxRate", String(taxRate));
+  showMessage("TAX RATE SET");
 }
-
-
-/* =========================================================
-   9. SCIENTIFIC FUNCTIONS
-========================================================= */
-
-function applyScientific(action) {
-
-    if (currentError) {
-        clearAll();
-    }
-
-    switch (action) {
-
-        case "sin":
-        case "cos":
-        case "tan":
-        case "log":
-        case "ln":
-        case "sqrt":
-
-            if (justCalculated) {
-                expression = "";
-                justCalculated = false;
-            }
-
-            expression += action + "(";
-            break;
-
-        case "square":
-
-            if (!expression) return;
-
-            expression = "(" + expression + ")^2";
-            justCalculated = false;
-            break;
-
-        case "power":
-
-            appendOperator("^");
-            return;
-
-        case "pi":
-
-            appendValue("pi");
-            return;
-
-        case "factorial":
-
-            if (!expression) return;
-
-            expression = "(" + expression + ")!";
-            justCalculated = false;
-            break;
-
-        case "openBracket":
-
-            appendValue("(");
-            return;
-
-        case "closeBracket":
-
-            appendValue(")");
-            return;
-
-        case "reciprocal":
-
-            if (!expression) return;
-
-            expression = "1/(" + expression + ")";
-            justCalculated = false;
-            break;
-
-        case "percent":
-
-            if (!expression) return;
-
-            expression = "(" + expression + ")/100";
-            justCalculated = false;
-            break;
-
-        case "ans":
-
-            appendValue("Ans");
-            return;
-
-    }
-
-    updateDisplay();
-
-}
-
-
-/* =========================================================
-   10. MEMORY FUNCTIONS
-========================================================= */
-
-function getCurrentValue() {
-
-    if (expression && !currentError) {
-
-        try {
-            return calculateExpression(expression);
-        } catch (error) {
-            return lastAnswer;
-        }
-
-    }
-
-    return lastAnswer;
-
-}
-
-
-function memoryClear() {
-
-    memory = 0;
-    hasMemory = false;
-
-    updateMemoryIndicator();
-
-    setMessage("memoryCleared");
-
-}
-
-
-function memoryRecall() {
-
-    if (!hasMemory) {
-        setMessage("memoryEmpty");
-        return;
-    }
-
-    appendValue(formatNumber(memory));
-
-}
-
-
-function memoryAdd() {
-
-    memory += getCurrentValue();
-
-    hasMemory = true;
-
-    updateMemoryIndicator();
-
-    setMessage("memorySaved");
-
-}
-
-
-function memorySubtract() {
-
-    memory -= getCurrentValue();
-
-    hasMemory = true;
-
-    updateMemoryIndicator();
-
-    setMessage("memorySaved");
-
-}
-
-
-function updateMemoryIndicator() {
-
-    $("memoryIndicator").style.visibility =
-        hasMemory ? "visible" : "hidden";
-
-}
-
-
-/* =========================================================
-   11. CALCULATION HISTORY
-========================================================= */
-
-function addHistory(input, result) {
-
-    history.unshift({
-
-        expression: input,
-        result: result,
-        timestamp: new Date().toISOString()
-
-    });
-
-    history = history.slice(0, MAX_HISTORY);
-
-    saveHistory();
-
-    renderHistory();
-
-}
-
-
-function renderHistory() {
-
-    historyList.innerHTML = "";
-
-    if (!history.length) {
-
-        historyList.innerHTML =
-            `<p class="empty-message">${escapeHTML(t("noHistory"))}</p>`;
-
-        return;
-
-    }
-
-    history.forEach((item, index) => {
-
-        const element = document.createElement("div");
-
-        element.className = "history-item";
-
-        const expressionElement = document.createElement("div");
-        expressionElement.className = "history-expression";
-        expressionElement.textContent = item.expression + " =";
-
-        const resultElement = document.createElement("div");
-        resultElement.className = "history-result";
-        resultElement.textContent = formatNumber(item.result);
-
-        const dateElement = document.createElement("div");
-        dateElement.className = "history-date";
-        dateElement.textContent = new Date(item.timestamp)
-            .toLocaleString();
-
-        element.append(
-            expressionElement,
-            resultElement,
-            dateElement
-        );
-
-        element.addEventListener("click", () => {
-
-            expression = formatNumber(item.result);
-
-            showResult(item.result);
-
-            updateExpression();
-
-            justCalculated = true;
-
-        });
-
-        historyList.appendChild(element);
-
-    });
-
-}
-
-
-function clearHistory() {
-
-    if (!confirm(t("confirmClearHistory"))) {
-        return;
-    }
-
-    history = [];
-
-    saveHistory();
-
-    renderHistory();
-
-    setMessage("historyCleared");
-
-}
-
-
-/* =========================================================
-   12. 1000-STEP REVIEW
-========================================================= */
-
-function renderSteps() {
-
-    stepList.innerHTML = "";
-
-    $("stepCount").textContent =
-        steps.length + " / " + MAX_STEPS;
-
-    if (!steps.length) {
-
-        stepList.innerHTML =
-            `<p class="empty-message">${escapeHTML(t("noSteps"))}</p>`;
-
-        $("currentStepLabel").textContent =
-            t("step") + " 0";
-
-        return;
-
-    }
-
-    if (reviewIndex >= steps.length) {
-        reviewIndex = steps.length - 1;
-    }
-
-    steps.forEach((step, index) => {
-
-        const item = document.createElement("div");
-
-        item.className = "step-item";
-
-        if (index === reviewIndex) {
-            item.classList.add("active");
-        }
-
-        const number = document.createElement("span");
-        number.className = "step-number";
-        number.textContent = "#" + (index + 1);
-
-        const exp = document.createElement("span");
-        exp.className = "step-expression";
-        exp.textContent = step.expression;
-
-        const result = document.createElement("span");
-        result.className = "step-result";
-        result.textContent = formatNumber(step.result);
-
-        item.append(number, exp, result);
-
-        item.addEventListener("click", () => {
-
-            stopAutoReview();
-
-            reviewIndex = index;
-            selectedStep = index;
-
-            renderSteps();
-
-            showStepOnDisplay(index);
-
-        });
-
-        stepList.appendChild(item);
-
-    });
-
-    $("currentStepLabel").textContent =
-        t("step") + " " + (reviewIndex + 1);
-
-    const activeItem = stepList.children[reviewIndex];
-
-    if (activeItem) {
-        activeItem.scrollIntoView({
-            block: "nearest"
-        });
-    }
-
-}
-
-
-function showStepOnDisplay(index) {
-
-    if (!steps[index]) return;
-
-    const step = steps[index];
-
-    expressionDisplay.textContent = step.expression + " =";
-
-    showResult(step.result);
-
-}
-
-
-function moveReview(direction) {
-
-    if (!steps.length) {
-        setMessage("noReviewSteps");
-        return;
-    }
-
-    reviewIndex += direction;
-
-    reviewIndex = Math.max(
-        0,
-        Math.min(steps.length - 1, reviewIndex)
-    );
-
-    selectedStep = reviewIndex;
-
-    renderSteps();
-
-    showStepOnDisplay(reviewIndex);
-
-}
-
-
-function startAutoReview() {
-
-    if (!steps.length) {
-        setMessage("noReviewSteps");
-        return;
-    }
-
-    if (reviewTimer) {
-        stopAutoReview();
-        return;
-    }
-
-    if (reviewIndex >= steps.length - 1) {
-        reviewIndex = 0;
-    }
-
-    $("autoReviewButton").querySelector("span:first-child")
-        .textContent = "Ⅱ";
-
-    $("autoReviewButton").querySelector("span:last-child")
-        .textContent = t("pause");
-
-    setMessage("reviewStarted");
-
-    reviewTimer = setInterval(() => {
-
-        if (reviewIndex < steps.length - 1) {
-
-            moveReview(1);
-
-        } else {
-
-            stopAutoReview();
-
-        }
-
-    }, 1200);
-
-}
-
-
-function stopAutoReview() {
-
-    if (reviewTimer) {
-        clearInterval(reviewTimer);
-        reviewTimer = null;
-    }
-
-    $("autoReviewButton").querySelector("span:first-child")
-        .textContent = "▶";
-
-    $("autoReviewButton").querySelector("span:last-child")
-        .textContent = t("autoReview");
-
-}
-
-
-function editSelectedStep() {
-
-    if (selectedStep < 0 || !steps[selectedStep]) {
-
-        selectedStep = reviewIndex;
-
-    }
-
-    if (!steps[selectedStep]) {
-        setMessage("selectStep");
-        return;
-    }
-
-    const oldStep = steps[selectedStep];
-
-    const corrected = prompt(
-        t("editPrompt"),
-        oldStep.expression
-    );
-
-    if (corrected === null) return;
-
-    if (!corrected.trim()) {
-        setMessage("emptyInput");
-        return;
-    }
-
-    try {
-
-        const newSteps = steps.slice(0, selectedStep);
-
-        let previousAnswer = selectedStep > 0
-            ? newSteps[selectedStep - 1].result
-            : 0;
-
-        const updatedSteps = [];
-
-        for (
-            let index = selectedStep;
-            index < steps.length;
-            index++
-        ) {
-
-            const currentExpression = index === selectedStep
-                ? corrected.trim()
-                : steps[index].expression;
-
-            const result = calculateExpression(
-                currentExpression,
-                previousAnswer
-            );
-
-            updatedSteps.push({
-
-                ...steps[index],
-                expression: currentExpression,
-                result: result,
-                timestamp: new Date().toISOString()
-
-            });
-
-            previousAnswer = result;
-
-        }
-
-        steps = newSteps.concat(updatedSteps);
-
-        lastAnswer = steps[steps.length - 1].result;
-
-        saveSteps();
-
-        reviewIndex = selectedStep;
-
-        renderSteps();
-
-        showStepOnDisplay(reviewIndex);
-
-        setMessage("stepUpdated");
-
-    }
-
-    catch (error) {
-
-        alert(t("invalidExpression"));
-
-    }
-
-}
-
-
-/* =========================================================
-   13. TAX AND MARKUP FUNCTIONS
-========================================================= */
-
-function getTaxRate() {
-
-    const enteredRate = prompt(
-        t("taxRatePrompt"),
-        String(taxRate)
-    );
-
-    if (enteredRate === null) return null;
-
-    const rate = Number(enteredRate);
-
-    if (
-        !Number.isFinite(rate) ||
-        rate < 0 ||
-        rate > 100
-    ) {
-        alert(t("decimalError"));
-        return null;
-    }
-
-    taxRate = rate;
-
-    saveData("bidyutCalculatorTaxRate", taxRate);
-
-    return rate;
-
-}
-
 
 function applyTax(addTax) {
+  const base = Number(entry);
+  const result = addTax
+    ? base * (1 + taxRate / 100)
+    : base / (1 + taxRate / 100);
 
-    const value = getCurrentValue();
-
-    const rate = getTaxRate();
-
-    if (rate === null) return;
-
-    const result = addTax
-        ? value * (1 + rate / 100)
-        : value / (1 + rate / 100);
-
-    expression = formatNumber(result);
-
-    showResult(result);
-
-    expressionDisplay.textContent =
-        formatNumber(value) + (addTax ? " + TAX" : " − TAX");
-
-    justCalculated = true;
-
-    setMessage(addTax ? "taxApplied" : "taxRemoved");
-
+  saveSpecialCalculation(base, result);
+  setEntry(result);
+  showMessage(addTax ? "TAX INCLUDED" : "TAX EXCLUDED");
 }
-
 
 function applyMarkup() {
+  const base = Number(entry);
+  const rate = prompt("Enter markup percentage (%):", "20");
 
-    const value = getCurrentValue();
+  if (rate === null) return;
 
-    const enteredRate = prompt(
-        "Enter markup percentage:",
-        "20"
-    );
+  const percentageValue = Number(rate);
 
-    if (enteredRate === null) return;
+  if (!Number.isFinite(percentageValue) || percentageValue < 0 || percentageValue >= 100) {
+    showMessage("Invalid markup rate");
+    return;
+  }
 
-    const rate = Number(enteredRate);
+  const result = base / (1 - percentageValue / 100);
 
-    if (!Number.isFinite(rate)) {
-        setMessage("invalidExpression");
-        return;
+  saveSpecialCalculation(base, result);
+  setEntry(result);
+  showMessage("MARKUP CALCULATED");
+}
+
+/* ---------- MEMORY ---------- */
+
+function saveMemory() {
+  localStorage.setItem("bidyutMemory", String(memory));
+  updateDisplay();
+}
+
+function memoryRecall() {
+  setEntry(memory);
+}
+
+function memoryAdd() {
+  memory += Number(entry);
+  saveMemory();
+  showMessage("M+");
+}
+
+function memorySubtract() {
+  memory -= Number(entry);
+  saveMemory();
+  showMessage("M-");
+}
+
+function memoryClear() {
+  memory = 0;
+  saveMemory();
+  showMessage("MEMORY CLEARED");
+}
+
+/* ---------- CALCULATION RECORDS ---------- */
+
+function saveCalculation(record) {
+  const limitedSteps = record.steps.slice(-MAX_STEPS);
+
+  const savedRecord = {
+    ...record,
+    steps: limitedSteps
+  };
+
+  reviewRecords.push(savedRecord);
+
+  if (reviewRecords.length > 100) {
+    reviewRecords.shift();
+  }
+
+  history.unshift({
+    result: record.result,
+    date: record.date
+  });
+
+  if (history.length > 100) history.pop();
+
+  localStorage.setItem(
+    "bidyutReviewRecords",
+    JSON.stringify(reviewRecords)
+  );
+
+  localStorage.setItem(
+    "bidyutHistory",
+    JSON.stringify(history)
+  );
+
+  currentReview = savedRecord;
+}
+
+function saveSpecialCalculation(base, result) {
+  saveCalculation({
+    operands: [base],
+    operators: [],
+    steps: [base, result],
+    result,
+    date: new Date().toISOString()
+  });
+}
+
+/* ---------- STEP REVIEW ---------- */
+
+function openReview() {
+  if (!reviewRecords.length) {
+    showMessage("NO CALCULATION");
+    return;
+  }
+
+  currentReview = reviewRecords[reviewRecords.length - 1];
+  reviewIndex = currentReview.steps.length - 1;
+
+  $("stepReviewPanel").classList.remove("hidden-panel");
+
+  renderReview();
+}
+
+function closeReview() {
+  $("stepReviewPanel").classList.add("hidden-panel");
+  updateDisplay();
+}
+
+function renderReview() {
+  if (!currentReview) return;
+
+  const reversed = [...currentReview.steps].reverse();
+
+  if (reviewIndex < 0) reviewIndex = 0;
+  if (reviewIndex >= reversed.length) {
+    reviewIndex = reversed.length - 1;
+  }
+
+  entry = String(reversed[reviewIndex]);
+  updateDisplay();
+
+  $("stepCount").textContent =
+    `${reviewIndex + 1} / ${reversed.length}`;
+
+  $("currentStepLabel").textContent =
+    `STEP ${reviewIndex + 1}`;
+
+  const list = $("stepList");
+  list.textContent = "";
+
+  reversed.forEach((value, index) => {
+    const row = document.createElement("div");
+    row.className = "review-row";
+    row.textContent = `${index + 1}.  ${formatNumber(value)}`;
+
+    if (index === reviewIndex) {
+      row.classList.add("selected-step");
     }
 
-    const result = value * (1 + rate / 100);
-
-    expression = formatNumber(result);
-
-    showResult(result);
-
-    expressionDisplay.textContent =
-        formatNumber(value) + " + MU " + rate + "%";
-
-    justCalculated = true;
-
-    setMessage("markupApplied");
-
+    list.appendChild(row);
+  });
 }
 
+function previousStep() {
+  if (!currentReview) {
+    openReview();
+    return;
+  }
 
-/* =========================================================
-   14. THEME MANAGEMENT
-========================================================= */
-
-function applyTheme(theme) {
-
-    document.body.classList.toggle(
-        "light-theme",
-        theme === "light"
-    );
-
-    $("themeToggle").textContent =
-        theme === "light" ? "☾" : "☀";
-
-    saveData("bidyutCalculatorTheme", theme);
-
+  if (reviewIndex < currentReview.steps.length - 1) {
+    reviewIndex++;
+    renderReview();
+  }
 }
 
+function nextStep() {
+  if (!currentReview) {
+    openReview();
+    return;
+  }
 
-function toggleTheme() {
-
-    const isLight =
-        document.body.classList.contains("light-theme");
-
-    applyTheme(isLight ? "dark" : "light");
-
-    setMessage("themeChanged");
-
+  if (reviewIndex > 0) {
+    reviewIndex--;
+    renderReview();
+  }
 }
 
+function goToStep() {
+  if (!currentReview) {
+    openReview();
+    return;
+  }
 
-/* =========================================================
-   15. LANGUAGE MANAGEMENT
-========================================================= */
+  const total = currentReview.steps.length;
+  const requested = Number(prompt(`Enter step number (1-${total}):`));
 
-function changeLanguage(language) {
+  if (!Number.isInteger(requested) || requested < 1 || requested > total) {
+    return;
+  }
 
-    if (
-        !window.TRANSLATIONS ||
-        !window.TRANSLATIONS[language]
-    ) {
-        language = "en";
+  reviewIndex = requested - 1;
+  renderReview();
+}
+
+function correctStep() {
+  if (!currentReview) {
+    openReview();
+    return;
+  }
+
+  const actualIndex = currentReview.steps.length - 1 - reviewIndex;
+
+  if (actualIndex >= currentReview.operands.length) {
+    showMessage("SELECT A NUMBER STEP");
+    return;
+  }
+
+  const oldValue = currentReview.operands[actualIndex];
+
+  const newValue = prompt("Correct this number:", String(oldValue));
+
+  if (newValue === null) return;
+
+  const corrected = Number(newValue);
+
+  if (!Number.isFinite(corrected)) {
+    showMessage("INVALID NUMBER");
+    return;
+  }
+
+  currentReview.operands[actualIndex] = corrected;
+
+  const result = evaluateSequence(
+    currentReview.operands,
+    currentReview.operators
+  );
+
+  currentReview.result = result;
+  currentReview.steps = [
+    ...currentReview.operands,
+    result
+  ];
+
+  reviewIndex = currentReview.steps.length - 1 - actualIndex;
+
+  const lastRecord = reviewRecords.length - 1;
+  reviewRecords[lastRecord] = currentReview;
+
+  localStorage.setItem(
+    "bidyutReviewRecords",
+    JSON.stringify(reviewRecords)
+  );
+
+  history.unshift({
+    result,
+    date: new Date().toISOString()
+  });
+
+  localStorage.setItem(
+    "bidyutHistory",
+    JSON.stringify(history)
+  );
+
+  renderReview();
+  showMessage("STEP CORRECTED");
+}
+
+/* ---------- AUTO REVIEW ---------- */
+
+let autoReviewTimer = null;
+
+function autoReview() {
+  if (!currentReview) openReview();
+
+  if (!currentReview) return;
+
+  if (autoReviewTimer) {
+    clearInterval(autoReviewTimer);
+    autoReviewTimer = null;
+    showMessage("AUTO REVIEW STOPPED");
+    return;
+  }
+
+  reviewIndex = currentReview.steps.length - 1;
+  renderReview();
+
+  autoReviewTimer = setInterval(() => {
+    if (reviewIndex > 0) {
+      reviewIndex--;
+      renderReview();
+    } else {
+      clearInterval(autoReviewTimer);
+      autoReviewTimer = null;
+      showMessage("REVIEW COMPLETE");
     }
+  }, 1000);
 
-    currentLanguage = language;
-
-    if (typeof window.applyLanguage === "function") {
-        window.applyLanguage(language);
-    }
-
-    renderSteps();
-    renderHistory();
-
-    updateAngleDisplay();
-
+  showMessage("AUTO REVIEW");
 }
 
-
-/* =========================================================
-   16. ANGLE MODE
-========================================================= */
-
-function updateAngleDisplay() {
-    $("angleMode").textContent = angleMode;
-}
-
-function toggleAngleMode() {
-
-    angleMode = angleMode === "DEG"
-        ? "RAD"
-        : "DEG";
-
-    updateAngleDisplay();
-
-}
-
-
-/* =========================================================
-   17. SAFE HTML HELPER
-========================================================= */
-
-function escapeHTML(value) {
-
-    return String(value).replace(/[&<>"']/g, character => {
-
-        const entities = {
-
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-
-        };
-
-        return entities[character];
-
-    });
-
-}
-
-
-/* =========================================================
-   18. BUTTON ACTION HANDLER
-========================================================= */
+/* ---------- BUTTON ACTIONS ---------- */
 
 function handleAction(action) {
+  switch (action) {
+    case "add":
+    case "subtract":
+    case "multiply":
+    case "divide":
+      chooseOperator(action);
+      break;
 
-    switch (action) {
+    case "equals":
+      pressEquals();
+      break;
 
-        case "add":
-            appendOperator("+");
-            break;
+    case "clearEntry":
+      clearEntry();
+      break;
 
-        case "subtract":
-            appendOperator("-");
-            break;
+    case "allClear":
+      allClear();
+      break;
 
-        case "multiply":
-            appendOperator("*");
-            break;
+    case "backspace":
+      backspace();
+      break;
 
-        case "divide":
-            appendOperator("/");
-            break;
+    case "sign":
+      changeSign();
+      break;
 
-        case "equals":
-            calculate();
-            break;
+    case "percent":
+      percentage();
+      break;
 
-        case "clearEntry":
-            clearEntry();
-            break;
+    case "sqrt":
+      squareRoot();
+      break;
 
-        case "allClear":
-            clearAll();
-            break;
+    case "taxPlus":
+      applyTax(true);
+      break;
 
-        case "backspace":
-            clearEntry();
-            break;
+    case "taxMinus":
+      applyTax(false);
+      break;
 
-        case "sign":
-            toggleSign();
-            break;
+    case "markup":
+      applyMarkup();
+      break;
 
-        case "memoryClear":
-            memoryClear();
-            break;
+    case "memoryRecall":
+      memoryRecall();
+      break;
 
-        case "memoryRecall":
-            memoryRecall();
-            break;
+    case "memoryAdd":
+      memoryAdd();
+      break;
 
-        case "memoryAdd":
-            memoryAdd();
-            break;
+    case "memorySubtract":
+      memorySubtract();
+      break;
 
-        case "memorySubtract":
-            memorySubtract();
-            break;
-
-        case "taxPlus":
-            applyTax(true);
-            break;
-
-        case "taxMinus":
-            applyTax(false);
-            break;
-
-        case "markup":
-            applyMarkup();
-            break;
-
-        case "taxRate":
-            getTaxRate();
-            break;
-
-        default:
-            applyScientific(action);
-
-    }
-
+    case "memoryClear":
+      memoryClear();
+      break;
+  }
 }
 
+/* ---------- HISTORY ---------- */
 
-/* =========================================================
-   19. BUTTON EVENT LISTENERS
-========================================================= */
+function clearHistory() {
+  if (!confirm("Clear calculation history?")) return;
 
-document.querySelectorAll("[data-value]").forEach(button => {
-
-    button.addEventListener("click", () => {
-        appendValue(button.dataset.value);
-    });
-
-});
-
-
-document.querySelectorAll("[data-action]").forEach(button => {
-
-    button.addEventListener("click", () => {
-        handleAction(button.dataset.action);
-    });
-
-});
-
-
-/* =========================================================
-   20. REVIEW EVENT LISTENERS
-========================================================= */
-
-$("reviewButton").addEventListener("click", () => {
-
-    $("stepReviewPanel").scrollIntoView({
-        behavior: "smooth",
-        block: "nearest"
-    });
-
-    if (steps.length) {
-        reviewIndex = steps.length - 1;
-        selectedStep = reviewIndex;
-        renderSteps();
-        showStepOnDisplay(reviewIndex);
-    }
-
-});
-
-
-$("autoReviewButton").addEventListener(
-    "click",
-    startAutoReview
-);
-
-
-$("correctButton").addEventListener(
-    "click",
-    editSelectedStep
-);
-
-
-$("previousStepButton").addEventListener(
-    "click",
-    () => moveReview(-1)
-);
-
-
-$("nextStepButton").addEventListener(
-    "click",
-    () => moveReview(1)
-);
-
-
-$("editStepButton").addEventListener(
-    "click",
-    editSelectedStep
-);
-
-
-$("closeReviewButton").addEventListener("click", () => {
-
-    $("stepReviewPanel").style.display = "none";
-
-});
-
-
-$("clearHistoryButton").addEventListener(
-    "click",
-    clearHistory
-);
-
-
-/* =========================================================
-   21. THEME AND LANGUAGE LISTENERS
-========================================================= */
-
-$("themeToggle").addEventListener(
-    "click",
-    toggleTheme
-);
-
-
-$("languageSelect").addEventListener("change", event => {
-
-    changeLanguage(event.target.value);
-
-});
-
-
-$("angleToggle").addEventListener(
-    "click",
-    toggleAngleMode
-);
-
-
-/* =========================================================
-   22. KEYBOARD SUPPORT
-========================================================= */
-
-document.addEventListener("keydown", event => {
-
-    if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.target instanceof HTMLSelectElement
-    ) {
-        return;
-    }
-
-    const key = event.key;
-
-    if (/^[0-9.]$/.test(key)) {
-
-        event.preventDefault();
-        appendValue(key);
-        return;
-
-    }
-
-    if (["+", "-", "*", "/", "^"].includes(key)) {
-
-        event.preventDefault();
-        appendOperator(key);
-        return;
-
-    }
-
-    if (key === "Enter" || key === "=") {
-
-        event.preventDefault();
-        calculate();
-        return;
-
-    }
-
-    if (key === "Backspace") {
-
-        event.preventDefault();
-        clearEntry();
-        return;
-
-    }
-
-    if (key === "Escape") {
-
-        event.preventDefault();
-        clearAll();
-        return;
-
-    }
-
-    if (key === "(" || key === ")") {
-
-        event.preventDefault();
-        appendValue(key);
-        return;
-
-    }
-
-    if (key === "%") {
-
-        event.preventDefault();
-        applyScientific("percent");
-        return;
-
-    }
-
-});
-
-
-/* =========================================================
-   23. DISPLAY COPY SUPPORT
-========================================================= */
-
-display.addEventListener("click", async () => {
-
-    try {
-
-        await navigator.clipboard.writeText(
-            display.textContent
-        );
-
-        setMessage("copied");
-
-    }
-
-    catch (error) {
-
-        console.warn("Clipboard access unavailable.", error);
-
-    }
-
-});
-
-
-/* =========================================================
-   24. INITIALIZATION
-========================================================= */
-
-function initializeCalculator() {
-
-    steps = loadData(
-        "bidyutCalculatorSteps",
-        []
-    );
-
-    history = loadData(
-        "bidyutCalculatorHistory",
-        []
-    );
-
-    if (!Array.isArray(steps)) steps = [];
-    if (!Array.isArray(history)) history = [];
-
-    steps = steps.slice(-MAX_STEPS);
-    history = history.slice(0, MAX_HISTORY);
-
-    taxRate = loadData(
-        "bidyutCalculatorTaxRate",
-        18
-    );
-
-    const savedTheme = loadData(
-        "bidyutCalculatorTheme",
-        "dark"
-    );
-
-    const savedLanguage = loadData(
-        "bidyutCalculatorLanguage",
-        "en"
-    );
-
-    const savedMemory = loadData(
-        "bidyutCalculatorMemory",
-        null
-    );
-
-    if (
-        savedMemory &&
-        Number.isFinite(savedMemory.value)
-    ) {
-
-        memory = savedMemory.value;
-        hasMemory = true;
-
-    }
-
-    updateMemoryIndicator();
-
-    applyTheme(savedTheme);
-
-    currentLanguage =
-        window.TRANSLATIONS &&
-        window.TRANSLATIONS[savedLanguage]
-            ? savedLanguage
-            : "en";
-
-    if (typeof window.applyLanguage === "function") {
-        window.applyLanguage(currentLanguage);
-    }
-
-    renderSteps();
-    renderHistory();
-
-    updateAngleDisplay();
-
-    $("currentYear").textContent =
-        new Date().getFullYear();
-
-    setMessage("welcome");
-
+  history = [];
+  localStorage.setItem("bidyutHistory", "[]");
 }
 
+/* ---------- KEYBOARD ---------- */
 
-/* =========================================================
-   25. SAVE MEMORY WHEN CHANGED
-========================================================= */
+document.addEventListener("keydown", (event) => {
+  const key = event.key;
 
-const originalMemoryClear = memoryClear;
+  if (/^[0-9]$/.test(key)) {
+    inputDigit(key);
+  } else if (key === ".") {
+    inputDigit(".");
+  } else if (key === "+") {
+    chooseOperator("add");
+  } else if (key === "-") {
+    chooseOperator("subtract");
+  } else if (key === "*") {
+    chooseOperator("multiply");
+  } else if (key === "/") {
+    event.preventDefault();
+    chooseOperator("divide");
+  } else if (key === "Enter" || key === "=") {
+    event.preventDefault();
+    pressEquals();
+  } else if (key === "Backspace") {
+    backspace();
+  } else if (key === "Escape") {
+    allClear();
+  }
+});
 
-memoryClear = function () {
+/* ---------- CONNECT BUTTONS ---------- */
 
-    originalMemoryClear();
+document.querySelectorAll("[data-value]").forEach((button) => {
+  button.addEventListener("click", () => {
+    inputDigit(button.dataset.value);
+  });
+});
 
-    saveData("bidyutCalculatorMemory", null);
+document.querySelectorAll("[data-action]").forEach((button) => {
+  button.addEventListener("click", () => {
+    handleAction(button.dataset.action);
+  });
+});
 
-};
+$("taxRate").addEventListener("click", setTaxRate);
+$("previousStepButton").addEventListener("click", previousStep);
+$("nextStepButton").addEventListener("click", nextStep);
+$("reviewButton").addEventListener("click", openReview);
+$("autoReviewButton").addEventListener("click", autoReview);
+$("correctButton").addEventListener("click", correctStep);
+$("gotoButton").addEventListener("click", goToStep);
+$("closeReviewButton").addEventListener("click", closeReview);
 
+$("displayToggle").addEventListener("click", () => {
+  showMessage("BIDYUT CALCULATOR");
+});
 
-const originalMemoryAdd = memoryAdd;
+/* ---------- START ---------- */
 
-memoryAdd = function () {
-
-    originalMemoryAdd();
-
-    saveData("bidyutCalculatorMemory", {
-        value: memory
-    });
-
-};
-
-
-const originalMemorySubtract = memorySubtract;
-
-memorySubtract = function () {
-
-    originalMemorySubtract();
-
-    saveData("bidyutCalculatorMemory", {
-        value: memory
-    });
-
-};
-
-
-initializeCalculator();
-
-console.log("BIDYUT CALCULATOR initialized successfully.");
+updateDisplay();
