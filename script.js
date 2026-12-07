@@ -728,3 +728,150 @@ $("displayToggle").addEventListener("click", () => {
 /* ---------- START ---------- */
 
 updateDisplay();
+
+/* ==========================================
+   SERIAL NUMBER, BUTTON BLINK AND SOUND
+   ========================================== */
+
+let calculatorSound = (
+  localStorage.getItem("bidyutSound") ?? "on"
+) === "on";
+
+let audioContext = null;
+
+const soundButton = $("soundToggle");
+const serialDisplay = $("serialNumber");
+
+function updateSoundButton() {
+  if (!soundButton) return;
+
+  soundButton.textContent = calculatorSound
+    ? "SOUND ON"
+    : "SOUND OFF";
+
+  soundButton.classList.toggle(
+    "sound-off",
+    !calculatorSound
+  );
+}
+
+function toggleCalculatorSound() {
+  calculatorSound = !calculatorSound;
+
+  localStorage.setItem(
+    "bidyutSound",
+    calculatorSound ? "on" : "off"
+  );
+
+  updateSoundButton();
+
+  if (calculatorSound) playButtonSound();
+}
+
+function playButtonSound() {
+  if (!calculatorSound) return;
+
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) return;
+
+    if (!audioContext) {
+      audioContext = new AudioContextClass();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = 1150;
+
+    gain.gain.setValueAtTime(
+      0.045,
+      audioContext.currentTime
+    );
+
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioContext.currentTime + 0.045
+    );
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start();
+    oscillator.stop(audioContext.currentTime + 0.05);
+
+  } catch (error) {
+    console.warn("Calculator sound unavailable", error);
+  }
+}
+
+/* Button flash and click feedback */
+
+document.querySelectorAll(".key").forEach((button) => {
+  button.addEventListener("click", () => {
+    button.classList.remove("blink", "is-pressed");
+
+    void button.offsetWidth;
+
+    button.classList.add("blink", "is-pressed");
+
+    setTimeout(() => {
+      button.classList.remove("blink", "is-pressed");
+    }, 180);
+
+    if (button.id !== "soundToggle") {
+      playButtonSound();
+    }
+  });
+});
+
+/* Sound toggle */
+
+if (soundButton) {
+  soundButton.addEventListener(
+    "click",
+    toggleCalculatorSound
+  );
+}
+
+updateSoundButton();
+
+/* Serial number display */
+
+function updateSerialNumber(number) {
+  if (!serialDisplay) return;
+
+  serialDisplay.textContent = String(number)
+    .padStart(4, "0");
+}
+
+/* Show the selected step's serial number */
+
+const originalRenderReview = renderReview;
+
+renderReview = function () {
+  originalRenderReview();
+
+  if (currentReview) {
+    const actualStep =
+      currentReview.steps.length - 1 - reviewIndex;
+
+    updateSerialNumber(actualStep + 1);
+  }
+};
+
+/* Display the latest calculation's final step number */
+
+const originalSaveCalculation = saveCalculation;
+
+saveCalculation = function (record) {
+  originalSaveCalculation(record);
+  updateSerialNumber(record.steps.length);
+};
