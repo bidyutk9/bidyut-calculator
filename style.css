@@ -317,3 +317,72 @@ body {
     font-size: 16px;
   }
 }
+
+/* LCD serial number on the left */
+
+.screen {
+  position: relative;
+}
+
+.serial-number {
+  position: absolute;
+  left: 10px;
+  bottom: 13px;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #334d3c;
+  opacity: 0.85;
+}
+
+.main-display {
+  padding-left: 48px;
+}
+
+/* Physical button press and blink */
+
+.key {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 70ms ease,
+    filter 70ms ease,
+    box-shadow 70ms ease;
+}
+
+.key.is-pressed {
+  transform: translateY(3px) scale(.97);
+  filter: brightness(1.65);
+  box-shadow:
+    0 0 0 #17171c,
+    inset 0 2px 5px rgba(0,0,0,.45);
+}
+
+.key.blink {
+  animation: calculatorBlink 180ms ease-out;
+}
+
+@keyframes calculatorBlink {
+  0% {
+    filter: brightness(1);
+  }
+  35% {
+    filter: brightness(1.8);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+/* Sound control */
+
+#soundToggle {
+  font-size: 10px;
+  background: linear-gradient(145deg, #58665c, #303b33);
+  color: #e9f3e8;
+}
+
+#soundToggle.sound-off {
+  background: linear-gradient(145deg, #414149, #25252c);
+  color: #aaa;
+}
