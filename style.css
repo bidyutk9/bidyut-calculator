@@ -23,7 +23,7 @@ body {
 .calculator {
   position: relative;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   padding: 18px 18px 15px;
   border-radius: 13px 13px 25px 25px;
   background: linear-gradient(145deg, #454550, #30303a 65%, #292932);
@@ -84,13 +84,14 @@ body {
 
 .screen-area {
   padding: 8px 7px 13px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   background: #25252e;
   border-radius: 9px;
   box-shadow: inset 0 3px 6px rgba(0,0,0,.55);
 }
 
 .screen {
+  position: relative;
   height: 94px;
   padding: 5px 8px;
   overflow: hidden;
@@ -132,6 +133,7 @@ body {
   font-weight: bold;
   letter-spacing: -2px;
   line-height: 1;
+  padding-left: 48px;
 }
 
 .display-message {
@@ -139,9 +141,22 @@ body {
   text-align: right;
 }
 
+.serial-number {
+  position: absolute;
+  left: 10px;
+  bottom: 13px;
+  font-family: "Courier New", monospace;
+  font-size: 12px;
+  font-weight: bold;
+  color: #334d3c;
+  opacity: 0.85;
+}
+
 /* Buttons */
 
 .key {
+  position: relative;
+  overflow: hidden;
   border: 1px solid #17171c;
   border-radius: 7px;
   background: linear-gradient(145deg, #414149, #25252c);
@@ -152,9 +167,13 @@ body {
   box-shadow:
     0 3px 0 #17171c,
     inset 0 1px 1px rgba(255,255,255,.13);
-  transition: transform .06s, box-shadow .06s;
+  transition:
+    transform 70ms ease,
+    filter 70ms ease,
+    box-shadow 70ms ease;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .key:active {
@@ -164,15 +183,17 @@ body {
     inset 0 1px 2px rgba(0,0,0,.3);
 }
 
+/* Function buttons */
+
 .function-keys {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 8px 7px;
-  padding: 0 1px 14px;
+  padding: 0 1px 16px;
 }
 
 .small-key {
-  height: 34px;
+  min-height: 38px;
   font-size: 11px;
   line-height: 1.05;
 }
@@ -181,7 +202,7 @@ body {
   background: linear-gradient(145deg, #eee9d7, #c9c4b2);
   color: #24242a;
   border-color: #aaa594;
-  font-size: 19px;
+  font-size: 21px;
 }
 
 .review-label {
@@ -205,7 +226,7 @@ body {
 }
 
 .function-key {
-  height: 38px;
+  min-height: 42px;
   font-size: 15px;
   border-radius: 7px;
 }
@@ -219,8 +240,8 @@ body {
 .number-pad {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  grid-template-rows: repeat(4, 53px);
-  gap: 8px;
+  grid-template-rows: repeat(4, 58px);
+  gap: 9px;
 }
 
 .number-key,
@@ -230,20 +251,20 @@ body {
 .clear-key,
 .all-clear-key,
 .equals-key {
-  font-size: 27px;
   min-width: 0;
+  font-size: 29px;
 }
 
 .operator-key {
-  font-size: 30px;
+  font-size: 32px;
 }
 
 .sign-key {
-  font-size: 23px;
+  font-size: 25px;
 }
 
 .memory-key {
-  font-size: 19px;
+  font-size: 20px;
 }
 
 .clear-key,
@@ -251,11 +272,11 @@ body {
   background: linear-gradient(145deg, #ed7090, #c83e68);
   color: #fff;
   border-color: #a52f53;
-  font-size: 29px;
+  font-size: 30px;
 }
 
 .equals-key {
-  font-size: 29px;
+  font-size: 31px;
 }
 
 .zero-key {
@@ -275,7 +296,7 @@ body {
 /* Footer */
 
 .calculator-footer {
-  padding-top: 13px;
+  padding-top: 15px;
   text-align: center;
   color: #aaaab2;
   font-size: 9px;
@@ -290,65 +311,7 @@ body {
   display: none !important;
 }
 
-/* Small screens */
-
-@media (max-width: 380px) {
-  .calculator {
-    padding: 14px 12px;
-  }
-
-  .number-pad {
-    grid-template-rows: repeat(4, 48px);
-    gap: 7px;
-  }
-
-  .function-keys {
-    gap: 7px 5px;
-  }
-
-  .number-key,
-  .operator-key,
-  .sign-key,
-  .memory-key {
-    font-size: 23px;
-  }
-
-  .memory-key {
-    font-size: 16px;
-  }
-}
-
-/* LCD serial number on the left */
-
-.screen {
-  position: relative;
-}
-
-.serial-number {
-  position: absolute;
-  left: 10px;
-  bottom: 13px;
-  font-family: "Courier New", monospace;
-  font-size: 12px;
-  font-weight: bold;
-  color: #334d3c;
-  opacity: 0.85;
-}
-
-.main-display {
-  padding-left: 48px;
-}
-
-/* Physical button press and blink */
-
-.key {
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 70ms ease,
-    filter 70ms ease,
-    box-shadow 70ms ease;
-}
+/* Physical button press */
 
 .key.is-pressed {
   transform: translateY(3px) scale(.97);
@@ -363,15 +326,9 @@ body {
 }
 
 @keyframes calculatorBlink {
-  0% {
-    filter: brightness(1);
-  }
-  35% {
-    filter: brightness(1.8);
-  }
-  100% {
-    filter: brightness(1);
-  }
+  0% { filter: brightness(1); }
+  35% { filter: brightness(1.8); }
+  100% { filter: brightness(1); }
 }
 
 /* Sound control */
@@ -385,4 +342,109 @@ body {
 #soundToggle.sound-off {
   background: linear-gradient(145deg, #414149, #25252c);
   color: #aaa;
+}
+
+/* Mobile: larger and easier-to-tap keys */
+
+@media (max-width: 600px) {
+  body {
+    padding: 14px 8px 20px;
+    align-items: flex-start;
+  }
+
+  .calculator {
+    max-width: 460px;
+    padding: 16px 14px 15px;
+  }
+
+  .number-pad {
+    grid-template-rows: repeat(4, 68px);
+    gap: 10px;
+  }
+
+  .number-key,
+  .operator-key,
+  .sign-key,
+  .memory-key,
+  .clear-key,
+  .all-clear-key,
+  .equals-key {
+    font-size: 32px;
+    border-radius: 9px;
+  }
+
+  .operator-key {
+    font-size: 35px;
+  }
+
+  .memory-key {
+    font-size: 21px;
+  }
+
+  .function-keys {
+    gap: 9px 6px;
+  }
+
+  .small-key {
+    min-height: 43px;
+    font-size: 12px;
+  }
+
+  .function-key {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  .arrow-key {
+    font-size: 23px;
+  }
+
+  .screen {
+    height: 100px;
+  }
+}
+
+/* Very narrow phones */
+
+@media (max-width: 380px) {
+  .calculator {
+    padding: 13px 10px 14px;
+  }
+
+  .number-pad {
+    grid-template-rows: repeat(4, 62px);
+    gap: 8px;
+  }
+
+  .number-key,
+  .operator-key,
+  .sign-key,
+  .memory-key,
+  .clear-key,
+  .all-clear-key,
+  .equals-key {
+    font-size: 27px;
+  }
+
+  .operator-key {
+    font-size: 31px;
+  }
+
+  .memory-key {
+    font-size: 17px;
+  }
+
+  .function-keys {
+    gap: 7px 5px;
+  }
+
+  .small-key {
+    min-height: 40px;
+    font-size: 10px;
+  }
+
+  .function-key {
+    min-height: 43px;
+    font-size: 14px;
+  }
 }
